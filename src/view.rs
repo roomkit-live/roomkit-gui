@@ -1,7 +1,7 @@
 use crate::{cards, state::State};
 use roomkit_tui::protocol::{Command, Snapshot};
 use rune::{Cx, El, Key, ScrollSpec, TextEdit, TextStyle, col, row, text, tok};
-use rune_kit::{Button, ButtonVariant, Kit, Markdown, TextArea};
+use rune_kit::{Button, ButtonVariant, Kit, Markdown, TextArea, TextInput};
 
 pub(crate) fn button(
     label: impl Into<String>,
@@ -94,16 +94,24 @@ pub(crate) fn window(s: &State, _: &mut Cx<State>) -> El {
         );
     }
     top = top.child(
-        button(
-            "Commands",
-            |s| {
-                if !s.modal() {
-                    s.commands = !s.commands;
+        Button::new("Commands")
+            .on_press_tx(|s: &mut State, tx| {
+                if s.modal() || s.closing {
+                    return;
                 }
-            },
-            &k,
-        )
-        .disabled(s.modal()),
+                s.commands = !s.commands;
+                s.command_filter = TextEdit::default();
+                tx.focus_when_shown(
+                    if s.commands {
+                        "command-filter"
+                    } else {
+                        "composer"
+                    },
+                    false,
+                );
+            })
+            .build(&k)
+            .disabled(s.modal() || s.closing),
     );
     root = root.child(top);
     let content = if s.closing {
@@ -126,7 +134,7 @@ pub(crate) fn window(s: &State, _: &mut Cx<State>) -> El {
     } else if let Some(card) = cards::current(s, &k) {
         card
     } else if s.commands {
-        catalogue(snap, &k)
+        catalogue(s, snap, &k)
     } else {
         crate::transcript::transcript(s, snap, &k)
     };
@@ -163,9 +171,25 @@ pub(crate) fn window(s: &State, _: &mut Cx<State>) -> El {
     root
 }
 
-fn catalogue(snap: &Snapshot, k: &Kit) -> El {
-    let mut list = col().child(heading("Commands"));
-    for command in &snap.commands {
+fn catalogue(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let filter = TextInput::new(&s.command_filter)
+        .label("Find a command")
+        .placeholder("Find a command")
+        .on_edit(|s: &mut State| &mut s.command_filter)
+        .build(k)
+        .key("command-filter");
+    let query = s
+        .command_filter
+        .text
+        .trim()
+        .trim_start_matches('/')
+        .to_lowercase();
+    let mut list = col().child(heading("Commands")).child(filter);
+    for command in snap
+        .commands
+        .iter()
+        .filter(|cmd| cmd.name.contains(&query) || cmd.description.to_lowercase().contains(&query))
+    {
         let name = command.name.clone();
         let label = format!("/{}", name);
         let description = command.description.clone();

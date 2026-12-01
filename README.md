@@ -12,7 +12,7 @@ control to the host so it can finish its work and release the conversation.
 ## Window controls
 
 - Enter sends the draft. Shift+Enter adds a line. Paste a clipboard image to attach it.
-- Commands opens the host's command catalogue. Each entry fills the composer for editing.
+- Commands opens a searchable catalogue of host commands. Each entry fills the composer for editing.
 - A tool call expands to show output using the application's own presentation.
 - Permission prompts show the proposed arguments. Allow and Deny apply only to the displayed request.
 - The host can open forms, choice lists, questions and panels. Details shows its sidebar.
@@ -29,3 +29,10 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
+
+
+The pinned Linux stack currently carries four RustSec maintenance advisories.
+Wayland title rendering pulls in `ttf-parser` (RUSTSEC-2026-0192). Native
+D-Bus and accessibility integrations use the standalone `zbus_names`,
+`zvariant` and `zvariant_derive` crates (RUSTSEC-2026-0371, 0370 and 0372).
+The latter moved into zbus 6. Track these dependencies when updating Rune.
