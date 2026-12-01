@@ -1,0 +1,281 @@
+use crate::dialogs::Dialogs;
+use roomkit_tui::protocol::{Command, Event, PermissionId, RequestId};
+use roomkit_tui::{APPROVAL_ARMING_DELAY, Client, Limits, Session, SessionObserver};
+use rune::{TextEdit, Tx};
+use std::cell::Cell;
+use std::sync::mpsc::TryRecvError;
+use std::time::{Duration, Instant};
+
+pub(crate) struct State {
+    client: Option<Client>,
+    pub session: Session,
+    pub tools: crate::ToolPresentations,
+    pub edit: TextEdit,
+    pub error: String,
+    pub dialogs: Dialogs,
+    pub closing: bool,
+    pub commands: bool,
+    pub details: bool,
+    pub visible_items: usize,
+    submitted: Option<(RequestId, String)>,
+    permission: Option<PermissionId>,
+    // Set only when the view has actually built the matching card.
+    pub shown: Cell<Option<Instant>>,
+    armed: bool,
+    epoch: Instant,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            client: None,
+            tools: Default::default(),
+            session: Session::new(Limits::default()),
+            edit: TextEdit::default(),
+            error: String::new(),
+            dialogs: Dialogs {
+                stale: TextEdit::default().secure(),
+                ..Dialogs::default()
+            },
+            closing: false,
+            commands: false,
+            details: false,
+            visible_items: 64,
+            submitted: None,
+            permission: None,
+            shown: Cell::new(None),
+            armed: false,
+            epoch: Instant::now(),
+        }
+    }
+}
+
+impl State {
+    pub fn connected(
+        client: Client,
+        observer: SessionObserver,
+        tools: crate::ToolPresentations,
+    ) -> Self {
+        Self {
+            client: Some(client),
+            tools,
+            session: Session::new(Limits::default()).with_observer(observer),
+            ..Self::default()
+        }
+    }
+
+    pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+        let composing = self.session.snapshot().is_some() && !self.modal();
+        let mut changed = false;
+        let mut delay = Duration::from_millis(40);
+        for _ in 0..128 {
+            let Some(client) = self.client.as_ref() else {
+                break;
+            };
+            match client.try_recv() {
+                Ok(event) => {
+                    self.apply(event);
+                    changed = true;
+                    delay = Duration::from_millis(8);
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    tx.quit();
+                    return true;
+                }
+            }
+        }
+        if !composing && self.session.snapshot().is_some() && !self.modal() {
+            tx.focus_when_shown("composer", false);
+        }
+        tx.wake_after(delay);
+        let armed = self
+            .shown
+            .get()
+            .is_some_and(|t| t.elapsed() >= APPROVAL_ARMING_DELAY);
+        changed | (std::mem::replace(&mut self.armed, armed) != armed)
+    }
+
+    pub fn apply(&mut self, event: Event) {
+        let clear_draft = match &event {
+            Event::Reply { request, error }
+                if self.submitted.as_ref().is_some_and(|(id, _)| id == request) =>
+            {
+                self.submitted
+                    .take()
+                    .is_some_and(|(_, sent)| error.is_none() && sent == self.edit.text)
+            }
+            _ => false,
+        };
+        if let Event::Snapshot(snap) = &event
+            && snap.validate().is_ok()
+        {
+            // A fresh attachment supersedes all outstanding connection-local requests.
+            self.submitted = None;
+            self.session.set_draft(&self.edit.text);
+        }
+        let before = self.session.snapshot().map(|s| s.conversation.clone());
+        let form = self.dialogs.before(&event, &self.session);
+        self.session.apply_at(event, self.epoch.elapsed());
+        if clear_draft {
+            self.edit = TextEdit::default();
+            self.session.set_draft("");
+        }
+        if self.session.snapshot().map(|s| &s.conversation) != before.as_ref() {
+            self.edit = TextEdit::new(self.session.draft());
+            self.submitted = None;
+            self.error.clear();
+            self.commands = false;
+            self.visible_items = 64;
+            self.permission = None;
+        }
+        self.dialogs.after(&self.session, form);
+        let current = self.session.permissions().first().map(|p| p.id.clone());
+        if self.permission != current {
+            self.permission = current;
+            self.armed = false;
+            self.shown.set(None);
+        }
+    }
+
+    pub fn approve_ready(&self, id: &PermissionId) -> bool {
+        self.armed && self.permission.as_ref() == Some(id) && !self.session.deciding(id)
+    }
+
+    pub fn send(&mut self, command: Command) -> Option<RequestId> {
+        let request = match self.session.request(command) {
+            Ok(request) => request,
+            Err(error) => {
+                self.error = error.to_string();
+                return None;
+            }
+        };
+        if let Err(error) = self.client.as_ref()?.try_send(request.clone()) {
+            self.error = error.to_string();
+            return None;
+        }
+        self.error.clear();
+        self.session.sent(&request);
+        Some(request.id)
+    }
+
+    pub fn submit(&mut self) {
+        if self.submitted.is_some() || self.modal() || self.closing {
+            return;
+        }
+        if self.edit.text.len() > roomkit_tui::protocol::limits::MAX_TEXT_BYTES {
+            self.error = "Message exceeds the 64 KiB limit.".into();
+            return;
+        }
+        self.session.set_draft(&self.edit.text);
+        match self.session.input_command() {
+            Ok(command) => {
+                if let Some(id) = self.send(command) {
+                    self.submitted = Some((id, self.edit.text.clone()));
+                    self.commands = false;
+                }
+            }
+            Err(error) => self.error = error.to_string(),
+        }
+    }
+
+    pub fn modal(&self) -> bool {
+        !self.session.permissions().is_empty()
+            || self.session.question().is_some()
+            || self.dialogs.active(&self.session)
+    }
+
+    pub fn confirm_close(&mut self) -> bool {
+        self.closing = self.session.is_executing()
+            || self.session.exit_warning().is_some()
+            || !self.edit.text.trim().is_empty();
+        self.closing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use roomkit_tui::protocol::{Actor, CommandSpec, FieldKind, FormField, FormSpec, Snapshot};
+    use roomkit_tui::{Host, connection};
+    use std::num::NonZeroUsize;
+
+    fn fixture() -> (State, Host) {
+        let (client, host) = connection(NonZeroUsize::MIN);
+        let mut s = State::connected(client, SessionObserver::default(), Default::default());
+        let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
+        snap.commands
+            .push(CommandSpec::new("edit", "Edit connection"));
+        s.apply(Event::Snapshot(snap));
+        (s, host)
+    }
+
+    #[test]
+    fn a_reply_only_clears_the_edit_that_was_sent() {
+        let (mut s, host) = fixture();
+        s.edit = TextEdit::new("hello");
+        s.submit();
+        let request = host.try_recv().unwrap();
+        assert!(matches!(request.command, Command::Submit { ref text, .. } if text == "hello"));
+        s.edit = TextEdit::new("next");
+        s.apply(Event::Reply {
+            request: request.id,
+            error: None,
+        });
+        assert_eq!(s.edit.text, "next");
+        s.submit();
+        let request = host.try_recv().unwrap();
+        s.apply(Event::Reply {
+            request: request.id,
+            error: None,
+        });
+        assert!(s.edit.text.is_empty());
+    }
+
+    #[test]
+    fn a_full_connection_preserves_the_draft_for_retry() {
+        let (mut s, host) = fixture();
+        s.send(Command::Invoke {
+            name: "edit".into(),
+            arguments: String::new(),
+        });
+        s.edit = TextEdit::new("retry");
+        s.submit();
+        assert!(!s.error.is_empty());
+        assert_eq!(s.edit.text, "retry");
+        host.try_recv().unwrap();
+        s.submit();
+        assert!(matches!(
+            host.try_recv().unwrap().command,
+            Command::Submit { .. }
+        ));
+    }
+
+    #[test]
+    fn a_foreign_form_cannot_replace_credentials_or_expose_a_secret_default() {
+        let (mut s, _host) = fixture();
+        let form = FormSpec::new(
+            "revision",
+            "edit",
+            "Connection",
+            vec![
+                FormField::new("address", "Address", FieldKind::Text).with_value("local"),
+                FormField::new("key", "Key", FieldKind::Secret).with_value("never display"),
+            ],
+        );
+        s.apply(Event::Form {
+            conversation: "room".into(),
+            form: form.clone(),
+        });
+        assert_eq!(s.dialogs.edits[0].text, "local");
+        assert!(s.dialogs.edits[1].text.is_empty());
+        s.dialogs.edits[0] = TextEdit::new("new address");
+        s.apply(Event::Form {
+            conversation: "other".into(),
+            form,
+        });
+        assert_eq!(s.dialogs.edits[0].text, "new address");
+        s.dialogs.dismiss();
+        assert!(s.dialogs.edits.is_empty());
+    }
+}

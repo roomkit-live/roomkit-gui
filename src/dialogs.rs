@@ -1,0 +1,136 @@
+use roomkit_tui::Session;
+use roomkit_tui::protocol::{Event, FieldKind, FormSpec, QuestionId, RequestId};
+use rune::TextEdit;
+use std::collections::BTreeSet;
+
+#[derive(Default)]
+pub(crate) struct Dialogs {
+    pub generation: u64,
+    pub hidden: bool,
+    pub edits: Vec<TextEdit>,
+    pub filter: TextEdit,
+    pub answers: Vec<(BTreeSet<usize>, TextEdit)>,
+    pub(crate) question: Option<QuestionId>,
+    pub waiting_question: Option<RequestId>,
+    pub saved_form: Option<RequestId>,
+    pub form_done: bool,
+    pub stale: TextEdit,
+}
+
+impl Dialogs {
+    pub fn active(&self, session: &Session) -> bool {
+        !self.hidden
+            && (session.panel().is_some() || session.form().is_some() || session.picker().is_some())
+    }
+
+    pub fn before(&mut self, event: &Event, session: &Session) -> Option<FormSpec> {
+        let room = session.snapshot().map(|s| &s.conversation);
+        let fresh = match event {
+            Event::Snapshot(snap) => snap.validate().is_ok(),
+            Event::Choices {
+                conversation,
+                command,
+                ..
+            } => {
+                Some(conversation) == room
+                    && session
+                        .snapshot()
+                        .is_some_and(|s| s.commands.iter().any(|c| c.name == *command))
+            }
+            Event::Form { conversation, form } => {
+                Some(conversation) == room
+                    && session
+                        .snapshot()
+                        .is_some_and(|s| s.commands.iter().any(|c| c.name == form.command))
+            }
+            Event::Panel {
+                conversation,
+                panel,
+            } => {
+                Some(conversation) == room
+                    && session
+                        .snapshot()
+                        .is_some_and(|s| s.commands.iter().any(|c| c.name == panel.command))
+            }
+            Event::FormCompleted {
+                conversation,
+                form: id,
+                ..
+            } => {
+                Some(conversation) == room
+                    && !self.hidden
+                    && session.form().is_some_and(|f| f.spec().id == *id)
+            }
+            Event::Reply { request, error } => {
+                if self.waiting_question == Some(*request) && error.is_some() {
+                    self.waiting_question = None;
+                }
+                if self.saved_form == Some(*request) {
+                    self.saved_form = None;
+                    self.form_done = error.is_none();
+                }
+                false
+            }
+            _ => false,
+        };
+        if fresh {
+            self.generation = self.generation.wrapping_add(1);
+            self.hidden = false;
+            self.form_done = false;
+            self.saved_form = None;
+            self.filter = TextEdit::default();
+        }
+        if fresh && let Event::Form { form, .. } = event {
+            Some(form.clone())
+        } else {
+            None
+        }
+    }
+
+    pub fn after(&mut self, session: &Session, initial: Option<FormSpec>) {
+        if let Some(form) = initial
+            && session.form().is_some_and(|f| {
+                let spec = f.spec();
+                spec.id == form.id
+                    && spec.command == form.command
+                    && spec.fields.len() == form.fields.len()
+                    && spec.fields.iter().zip(&form.fields).all(|(a, b)| {
+                        a.name == b.name
+                            && a.kind == b.kind
+                            && b.value.len() <= roomkit_tui::protocol::limits::MAX_FORM_VALUE_BYTES
+                    })
+            })
+        {
+            self.edits = form
+                .fields
+                .into_iter()
+                .map(|field| match field.kind {
+                    FieldKind::Secret => TextEdit::default().secure(),
+                    FieldKind::Choice { choices }
+                        if !choices.iter().any(|c| c.value == field.value) =>
+                    {
+                        TextEdit::new(choices.first().map_or("", |c| c.value.as_str()))
+                    }
+                    _ => TextEdit::new(field.value),
+                })
+                .collect();
+        }
+        if session.form().is_none() || self.hidden {
+            self.edits.clear();
+        }
+        let question = session.question().map(|card| card.question());
+        if question.map(|q| &q.id) != self.question.as_ref() {
+            self.question = question.map(|q| q.id.clone());
+            self.answers = (0..question.map_or(0, |q| q.items.len()))
+                .map(|_| Default::default())
+                .collect();
+            self.waiting_question = None;
+        }
+    }
+
+    pub fn dismiss(&mut self) {
+        self.hidden = true;
+        self.edits.clear();
+        self.generation = self.generation.wrapping_add(1);
+    }
+}
