@@ -93,6 +93,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         )
     } else if let Some(card) = cards::current(s, k) {
         card
+    } else if let Some(dialog) = crate::removal::sheet_for(s, k) {
+        dialog
     } else if show_history {
         crate::history::list(s, snap, k).padding(16.0)
     } else if s.page == Page::Modes
@@ -165,7 +167,8 @@ fn header(snap: &Snapshot) -> El {
 
 fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut area = col().grow(1.0).min_h(0.0).min_w(0.0).items_center();
-    if snap.items.is_empty() {
+    let idle_empty = snap.items.is_empty() && !s.working();
+    if idle_empty {
         let mut intro = col().items_center().gap(14.0);
         if let Some(brand) = &s.brand {
             intro = intro.child(brand.image(true, 54.0));
@@ -192,6 +195,20 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .child(feed),
         );
     }
+    if s.working() {
+        area = area.child(
+            row()
+                .w_full()
+                .max_w(860.0)
+                .px(20.0)
+                .py(5.0)
+                .gap(8.0)
+                .center_y()
+                .role("status")
+                .child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k))
+                .child(caption("Working…")),
+        );
+    }
     area = area.child(
         col()
             .w_full()
@@ -200,7 +217,7 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
             .py(10.0)
             .child(composer(s, snap, k)),
     );
-    if snap.items.is_empty() {
+    if idle_empty {
         area = area.child(el().grow(1.0));
     }
     area

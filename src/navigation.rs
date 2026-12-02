@@ -213,7 +213,8 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
         )
         .disabled(locked),
     );
-    if s.session.sidebar().is_some() {
+    // A replacement snapshot can precede its details update by one frame.
+    if s.session.sidebar().is_some() || history {
         bar = bar.child(
             item(
                 "Details",
@@ -228,7 +229,7 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                     }
                 },
             )
-            .disabled(locked),
+            .disabled(locked || s.session.sidebar().is_none()),
         );
     }
     if history && !compact {

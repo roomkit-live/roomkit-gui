@@ -7,6 +7,7 @@ mod forms;
 mod history;
 mod navigation;
 mod questions;
+mod removal;
 mod sidebar;
 mod state;
 mod theme;
@@ -14,6 +15,7 @@ mod transcript;
 mod view;
 
 pub use history::HistoryLoader;
+pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
 use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
 use state::State;
@@ -31,7 +33,7 @@ pub fn run(
     observer: SessionObserver,
     tools: ToolPresentations,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, None)
+    run_window(title, client, observer, tools, None, None)
 }
 
 /// Run a window with a searchable project history. The host lists readable
@@ -43,7 +45,19 @@ pub fn run_with_history(
     tools: ToolPresentations,
     history: HistoryLoader,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, Some(history))
+    run_window(title, client, observer, tools, Some(history), None)
+}
+
+/// Open a window with searchable history and confirmed permanent deletion.
+pub fn run_with_workspace(
+    title: &'static str,
+    client: Client,
+    observer: SessionObserver,
+    tools: ToolPresentations,
+    history: HistoryLoader,
+    remove: HistoryRemoval,
+) -> io::Result<()> {
+    run_window(title, client, observer, tools, Some(history), Some(remove))
 }
 
 fn run_window(
@@ -52,6 +66,7 @@ fn run_window(
     observer: SessionObserver,
     tools: ToolPresentations,
     history: Option<HistoryLoader>,
+    remove: Option<HistoryRemoval>,
 ) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
@@ -67,6 +82,7 @@ fn run_window(
         .args([])
         .init(move || {
             let mut state = State::connected(client, observer, tools);
+            state.prepare_removal = remove;
             state.history = history.map(history::History::new);
             state
         })

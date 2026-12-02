@@ -1,13 +1,12 @@
 //! Project-owned history with a read-only catalogue and host-confirmed navigation.
-use crate::{
-    state::{Page, State},
-    theme::*,
-    view::invoke,
+mod list;
+pub(crate) use list::{list, offered};
+
+use roomkit_tui::protocol::{Choice, ConversationId, RequestId, Snapshot};
+use std::{
+    collections::HashMap,
+    sync::mpsc::{Receiver, TryRecvError},
 };
-use roomkit_tui::protocol::{Choice, ConversationId, Item, RequestId, Snapshot};
-use rune::{El, Icon, ScrollSpec, TextStyle, col, row, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
-use std::sync::mpsc::{Receiver, TryRecvError};
 
 type Response = Receiver<Result<Vec<Choice>, String>>;
 
@@ -21,6 +20,7 @@ pub(crate) struct History {
     pending: Option<(ConversationId, Response)>,
     entries: Vec<Choice>,
     error: Option<String>,
+    title: String,
     pub switching: Option<RequestId>,
 }
 
@@ -32,25 +32,50 @@ impl History {
             pending: None,
             entries: Vec::new(),
             error: None,
+            title: String::new(),
             switching: None,
         }
     }
 
-    pub fn poll(&mut self, room: Option<&ConversationId>) -> bool {
+    pub fn poll(&mut self, snapshot: Option<&Snapshot>) -> bool {
+        let room = snapshot.map(|snap| &snap.conversation);
+        let mut changed = false;
         let moved = self.room.as_ref() != room;
         if moved {
             self.room = room.cloned();
-            self.entries.clear();
+            if room.is_none() {
+                self.entries.clear();
+            }
+            self.title.clear();
             self.error = None;
             self.switching = None;
             self.refresh();
         }
+        if let Some(snap) = snapshot
+            && (moved || self.title != snap.title)
+        {
+            let id = snap.conversation.as_str();
+            let name = snap
+                .title
+                .split_once(" · ")
+                .map_or(snap.title.as_str(), |(name, _)| name);
+            if let Some(entry) = self.entries.iter_mut().find(|c| c.value == id) {
+                if !moved {
+                    entry.label = name.to_owned();
+                }
+            } else {
+                self.entries
+                    .insert(0, Choice::new(id, name).with_description(id));
+            }
+            self.title.clone_from(&snap.title);
+            changed = true;
+        }
         let Some((requested, rx)) = &self.pending else {
-            return moved;
+            return moved || changed;
         };
         let result = match rx.try_recv() {
             Ok(result) => result,
-            Err(TryRecvError::Empty) => return moved,
+            Err(TryRecvError::Empty) => return moved || changed,
             Err(TryRecvError::Disconnected) => Err("Conversation history is unavailable.".into()),
         };
         let stale = self.room.as_ref() != Some(requested);
@@ -59,14 +84,44 @@ impl History {
             self.refresh();
         } else {
             match result {
-                Ok(entries) => self.entries = entries,
+                Ok(entries) => self.merge(entries),
                 Err(error) => {
-                    self.entries.clear();
                     self.error = Some(error);
                 }
             }
         }
         true
+    }
+
+    // Selecting a row must keep its position and all visible neighbours. Only new
+    // conversations enter the list in the host's order, and missing ones leave it.
+    fn merge(&mut self, incoming: Vec<Choice>) {
+        let mut known: HashMap<_, _> = incoming.iter().map(|c| (c.value.as_str(), c)).collect();
+        let current = self.room.as_ref().map(ConversationId::as_str);
+        self.entries.retain_mut(|entry| {
+            if let Some(updated) = known.remove(entry.value.as_str()) {
+                entry.clone_from(updated);
+                true
+            } else {
+                Some(entry.value.as_str()) == current
+            }
+        });
+        self.entries.extend(
+            incoming
+                .iter()
+                .filter(|c| known.contains_key(c.value.as_str()))
+                .cloned(),
+        );
+    }
+
+    pub fn contains(&self, id: &str) -> bool {
+        self.entries.iter().any(|c| c.value == id)
+    }
+
+    pub fn removed(&mut self, id: &str) {
+        self.entries.retain(|c| c.value != id);
+        self.pending = None;
+        self.refresh();
     }
 
     fn refresh(&mut self) {
@@ -79,179 +134,55 @@ impl History {
     }
 }
 
-static REFRESH: Icon = Icon {
-    name: "roomkit-refresh",
-    view: 24.0,
-    body: r#"<path d="M19 9a7.5 7.5 0 1 0 .3 5M19 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
-pub fn offered(s: &State, snap: &Snapshot) -> bool {
-    s.history.is_some() && snap.commands.iter().any(|c| c.name == "resume")
-}
-
-pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let Some(history) = &s.history else {
-        return col();
-    };
-    let refresh = IconButton::new(&REFRESH)
-        .variant(IconButtonVariant::GhostMuted)
-        .label("Refresh conversations")
-        .help("Refresh conversations")
-        .disabled(history.pending.is_some())
-        .on_press(|s: &mut State| {
-            if let Some(history) = &mut s.history {
-                history.refresh();
-            }
-        })
-        .build(k);
-    let header = row()
-        .w_full()
-        .center_y()
-        .child(
-            text("Conversations")
-                .color(*INK)
-                .font(TextStyle::new(13.0, 600.0))
-                .grow(1.0),
-        )
-        .child(refresh);
-    let search = TextInput::new(&s.history_filter)
-        .width(None)
-        .label("Search conversations")
-        .placeholder("Search conversations")
-        .on_edit(|s: &mut State| &mut s.history_filter)
-        .build(k)
-        .key("history-search");
-    let rows = matching_rows(s, snap, history, k);
-    col()
-        .w_full()
-        .min_h(0.0)
-        .grow(1.0)
-        .gap(6.0)
-        .child(header)
-        .child(search)
-        .child(
-            rows.key("history-scroll")
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec {
-                    stick_bottom: false,
-                }),
-        )
-}
-
-fn matching_rows(s: &State, snap: &Snapshot, history: &History, k: &Kit) -> El {
-    let query = s.history_filter.text.trim().to_lowercase();
-    let matches = |v: &str| v.to_lowercase().contains(&query);
-    let mut rows = col().gap(2.0).w_full();
-    let name = snap
-        .title
-        .split_once(" · ")
-        .map_or(snap.title.as_str(), |(title, _)| title);
-    let current = snap.conversation.as_str();
-    let mut count = 0;
-    let preview = snap
-        .items
-        .iter()
-        .find_map(|item| match item {
-            Item::Message(m) if Some(&m.actor) == snap.local_actor.as_ref() => {
-                Some(m.text.as_str())
-            }
-            _ => None,
-        })
-        .unwrap_or("");
-    if matches(name) || matches(current) || (!query.is_empty() && matches(preview)) {
-        rows = rows.child(entry(s, snap, current, name, current, true, k));
-        count += 1;
-    }
-    for c in &history.entries {
-        if c.value != current && (matches(&c.label) || matches(&c.value) || matches(&c.description))
-        {
-            rows = rows.child(entry(s, snap, &c.value, &c.label, &c.description, false, k));
-            count += 1;
-        }
-    }
-    if let Some(reason) = &history.error {
-        rows = rows.child(caption(reason));
-    } else if history.pending.is_some() && history.entries.is_empty() {
-        rows = rows.child(caption("Loading conversations…"));
-    } else if count == 0 {
-        rows = rows.child(caption("No matching conversations."));
-    }
-    rows
-}
-
-fn entry(
-    s: &State,
-    snap: &Snapshot,
-    id: &str,
-    label: &str,
-    detail: &str,
-    current: bool,
-    k: &Kit,
-) -> El {
-    let room = snap.conversation.clone();
-    let target = id.to_owned();
-    let disabled = s.modal() || s.closing || (!current && !s.can_switch());
-    let line = row()
-        .w_full()
-        .min_w(0.0)
-        .h(32.0)
-        .px(9.0)
-        .radius(6.0)
-        .center_y()
-        .child(
-            text(label)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate()
-                .font(TextStyle::new(13.0, if current { 600.0 } else { 450.0 }))
-                .color(if current { *LIGHT } else { *INK })
-                .a11y_hidden(),
-        );
-    k.interactive(if current {
-        line.fill(*ACTIVE).current(rune::Current::Page)
-    } else {
-        line
-    })
-    .key(format!("history-{id}"))
-    .role("button")
-    .label(label)
-    .description(if current {
-        format!("Current conversation · {detail}")
-    } else {
-        detail.to_owned()
-    })
-    .help(format!("{label}\n{detail}"))
-    .focusable(true)
-    .disabled(disabled)
-    .on_press_tx(move |s: &mut State, tx| {
-        if s.modal()
-            || s.closing
-            || !s
-                .session
-                .snapshot()
-                .is_some_and(|snap| snap.conversation == room && offered(s, snap))
-        {
-            return;
-        }
-        if target == room.as_str() {
-            s.page = Page::Conversation;
-            s.details = false;
-            tx.focus_when_shown("composer", false);
-        } else if s
-            .history
-            .as_ref()
-            .is_some_and(|h| h.entries.iter().any(|c| c.value == target))
-        {
-            s.switch(invoke("resume", &target));
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn selection_keeps_rows_visible_in_order_during_and_after_a_refresh() {
+        let (queries, loads) = mpsc::channel();
+        let mut history = History::new(Box::new(move |_| {
+            let (tx, rx) = mpsc::channel();
+            queries.send(tx).unwrap();
+            rx
+        }));
+        let snap =
+            |id: &str| Snapshot::new(id, id, roomkit_tui::protocol::Actor::new("code", "Code"));
+        let row = |id: &str| Choice::new(id, id);
+        let ids = |history: &History| {
+            history
+                .entries
+                .iter()
+                .map(|c| c.value.clone())
+                .collect::<Vec<_>>()
+        };
+        history.poll(Some(&snap("a")));
+        loads
+            .recv()
+            .unwrap()
+            .send(Ok(vec![row("b"), row("c")]))
+            .unwrap();
+        history.poll(Some(&snap("a")));
+        let initial = ids(&history);
+        history.poll(Some(&snap("c")));
+        assert_eq!(ids(&history), initial);
+        loads
+            .recv()
+            .unwrap()
+            .send(Ok(vec![row("b"), row("a")]))
+            .unwrap();
+        history.poll(Some(&snap("c")));
+        assert_eq!(ids(&history), initial);
+        history.refresh();
+        loads
+            .recv()
+            .unwrap()
+            .send(Err("Store busy".into()))
+            .unwrap();
+        history.poll(Some(&snap("c")));
+        assert_eq!(ids(&history), initial);
+    }
 
     #[test]
     fn a_stale_catalogue_is_discarded_and_a_failed_read_can_be_retried() {
@@ -261,8 +192,10 @@ mod tests {
             requests.send((room.to_owned(), tx)).unwrap();
             rx
         }));
-        let first = ConversationId::from("first");
-        let second = ConversationId::from("second");
+        let snap =
+            |id: &str| Snapshot::new(id, id, roomkit_tui::protocol::Actor::new("agent", "Agent"));
+        let first = snap("first");
+        let second = snap("second");
         assert!(history.poll(Some(&first)));
         let (room, stale) = calls.try_recv().unwrap();
         assert_eq!(room, "first");
@@ -272,7 +205,7 @@ mod tests {
             .send(Ok(vec![Choice::new("stale", "Old result")]))
             .unwrap();
         assert!(history.poll(Some(&second)));
-        assert!(history.entries.is_empty());
+        assert!(history.entries.iter().all(|entry| entry.value != "stale"));
         let (room, failed) = calls.try_recv().unwrap();
         assert_eq!(room, "second");
         drop(failed);
@@ -285,6 +218,13 @@ mod tests {
             .unwrap();
         assert!(history.poll(Some(&second)));
         assert!(history.error.is_none());
-        assert_eq!(history.entries[0].value, "first");
+        assert_eq!(
+            history
+                .entries
+                .iter()
+                .map(|c| c.value.as_str())
+                .collect::<Vec<_>>(),
+            ["second", "first"]
+        );
     }
 }

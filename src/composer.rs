@@ -4,7 +4,7 @@ use crate::{
     view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
-use rune::{El, Key, TextStyle, col, el, row, text};
+use rune::{El, Key, col, el, row};
 use rune_kit::{Kit, TextArea};
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
@@ -25,21 +25,7 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
         })
         .build(k)
         .key("composer");
-    let model = snap
-        .model
-        .as_ref()
-        .map_or("", |m| m.display_name.as_deref().unwrap_or(&m.model));
-    let mut actions = row().w_full().center_y().gap(8.0).flex_wrap();
-    if !model.is_empty() {
-        actions = actions.child(
-            text(model)
-                .truncate()
-                .max_w(210.0)
-                .font(TextStyle::new(13.0, 550.0))
-                .color(*LIGHT)
-                .help(model),
-        );
-    }
+    let mut actions = model_controls(s, snap, k);
     if let Some(mode) = &snap.mode {
         let label = mode
             .choices
@@ -57,9 +43,6 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
         ));
     }
     actions = actions.child(el().grow(1.0));
-    if s.session.is_executing() {
-        actions = actions.child(caption("Working…"));
-    }
     if let Some(run) = s
         .session
         .active_run()
@@ -96,6 +79,48 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
             .key("send"),
     );
     panel().child(input).child(actions)
+}
+
+fn model_controls(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let mut actions = row().w_full().center_y().gap(8.0).flex_wrap();
+    let model = snap.model.as_ref();
+    for (command, title, value) in [
+        (
+            "model",
+            "Model",
+            model.map(|m| m.display_name.as_deref().unwrap_or(&m.model)),
+        ),
+        ("effort", "Effort", model.and_then(|m| m.effort.as_deref())),
+    ] {
+        if snap.commands.iter().any(|c| c.name == command) {
+            let label = value.map_or_else(|| title.to_owned(), |v| format!("{title} · {v}"));
+            let room = snap.conversation.clone();
+            let control = button(
+                label.clone(),
+                move |s| {
+                    if !s.modal()
+                        && !s.closing
+                        && !s.working()
+                        && s.session.snapshot().is_some_and(|snap| {
+                            snap.conversation == room
+                                && snap.commands.iter().any(|c| c.name == command)
+                        })
+                    {
+                        s.send(invoke(command, ""));
+                    }
+                },
+                k,
+            )
+            .help(label)
+            .disabled(s.working());
+            actions = actions.child(control);
+        } else if command == "model"
+            && let Some(value) = value
+        {
+            actions = actions.child(caption(value));
+        }
+    }
+    actions
 }
 
 pub(crate) fn mode_menu(s: &State, snap: &Snapshot, mode: &ModeState, k: &Kit) -> El {

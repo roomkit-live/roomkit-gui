@@ -22,13 +22,15 @@ pub(crate) struct State {
     pub brand: Option<crate::theme::Brand>,
     pub tools: crate::ToolPresentations,
     pub edit: TextEdit,
-    drafts: BTreeMap<ConversationId, String>,
+    pub(crate) drafts: BTreeMap<ConversationId, String>,
     pub error: String,
     pub dialogs: Dialogs,
     pub closing: bool,
     pub page: Page,
     pub command_filter: TextEdit,
     pub history: Option<crate::history::History>,
+    pub removal: Option<crate::removal::Removal>,
+    pub prepare_removal: Option<crate::HistoryRemoval>,
     pub history_filter: TextEdit,
     pub details: bool,
     pub visible_items: usize,
@@ -59,6 +61,8 @@ impl Default for State {
             page: Page::Conversation,
             command_filter: TextEdit::default(),
             history: None,
+            removal: None,
+            prepare_removal: None,
             history_filter: TextEdit::default(),
             details: false,
             visible_items: 64,
@@ -111,10 +115,10 @@ impl State {
             let room = self
                 .session
                 .snapshot()
-                .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"))
-                .map(|snap| &snap.conversation);
+                .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"));
             changed |= history.poll(room);
         }
+        changed |= crate::removal::poll(self);
         if let Some(snap) = self.session.snapshot()
             && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
             && !self.modal()
@@ -130,6 +134,7 @@ impl State {
     }
 
     pub fn apply(&mut self, event: Event) {
+        crate::removal::on_event(self, &event);
         if let Event::Reply {
             request,
             error: Some(_),
@@ -189,12 +194,15 @@ impl State {
         let draft = self.drafts.remove(&room).unwrap_or_default();
         self.edit = TextEdit::new(&draft);
         self.session.set_draft(draft);
-        self.history_filter = TextEdit::default();
         self.submitted = None;
         self.error.clear();
         self.page = Page::Conversation;
         self.visible_items = 64;
         self.permission = None;
+    }
+
+    pub fn working(&self) -> bool {
+        self.submitted.is_some() || self.session.is_executing()
     }
 
     pub fn approve_ready(&self, id: &PermissionId) -> bool {
@@ -221,7 +229,7 @@ impl State {
     pub fn can_switch(&self) -> bool {
         !self.modal()
             && !self.closing
-            && !self.session.is_executing()
+            && !self.working()
             && self.history.as_ref().is_some_and(|h| h.switching.is_none())
     }
 
@@ -255,7 +263,8 @@ impl State {
     }
 
     pub fn modal(&self) -> bool {
-        !self.session.permissions().is_empty()
+        self.removal.is_some()
+            || !self.session.permissions().is_empty()
             || self.session.question().is_some()
             || self.dialogs.active(&self.session)
     }
