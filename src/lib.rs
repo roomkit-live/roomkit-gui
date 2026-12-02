@@ -20,6 +20,7 @@ pub use history::HistoryLoader;
 pub use menus::{ChoiceRole, ChoiceStyler};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
+pub use rune::set_app_id;
 use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
 use state::State;
 use std::io;
