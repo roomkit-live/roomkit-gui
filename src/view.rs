@@ -199,7 +199,7 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .center_y()
                 .role("status")
                 .child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k))
-                .child(caption("Working…")),
+                .child(caption(working_label(s))),
         );
     }
     area.child(
@@ -210,6 +210,21 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
             .py(10.0)
             .child(composer(s, snap, k)),
     )
+}
+
+fn working_label(s: &State) -> String {
+    match s.working_seconds {
+        Some(s @ 3600..) => format!(
+            "Working… · {}h {:02}m {:02}s",
+            s / 3600,
+            s / 60 % 60,
+            s % 60
+        ),
+        Some(s @ 60..) => format!("Working… · {}m {:02}s", s / 60, s % 60),
+        Some(s) => format!("Working… · {s}s"),
+        None if s.session.active_run().is_some() => "Working… · elapsed unknown".into(),
+        None => "Working…".into(),
+    }
 }
 
 /// The title, filter and actions stay visible while the body scrolls.

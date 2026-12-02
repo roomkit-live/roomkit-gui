@@ -42,6 +42,7 @@ pub(crate) struct State {
     pub shown: Cell<Option<Instant>>,
     armed: bool,
     epoch: Instant,
+    pub working_seconds: Option<u64>,
 }
 
 impl Default for State {
@@ -72,6 +73,7 @@ impl Default for State {
             shown: Cell::new(None),
             armed: false,
             epoch: Instant::now(),
+            working_seconds: None,
         }
     }
 }
@@ -120,6 +122,7 @@ impl State {
             changed |= history.poll(room);
         }
         changed |= crate::removal::poll(self);
+        changed |= self.tick_working_clock();
         if let Some(snap) = self.session.snapshot()
             && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
             && !self.modal()
@@ -200,6 +203,15 @@ impl State {
         self.page = Page::Conversation;
         self.visible_items = 64;
         self.permission = None;
+    }
+
+    fn tick_working_clock(&mut self) -> bool {
+        let seconds = self
+            .session
+            .active_run()
+            .and_then(|_| self.session.run_elapsed(self.epoch.elapsed()))
+            .map(|elapsed| elapsed.as_secs());
+        std::mem::replace(&mut self.working_seconds, seconds) != seconds
     }
 
     pub fn working(&self) -> bool {
