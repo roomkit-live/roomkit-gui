@@ -8,7 +8,6 @@ mod history;
 mod menus;
 mod navigation;
 mod questions;
-mod recipients;
 mod removal;
 mod sidebar;
 mod state;
@@ -38,7 +37,7 @@ pub fn run(
     observer: SessionObserver,
     tools: ToolPresentations,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, None, None, None)
+    run_window(title, client, observer, tools, |_| {})
 }
 
 /// Run a window with a searchable project history. The host lists readable
@@ -50,7 +49,9 @@ pub fn run_with_history(
     tools: ToolPresentations,
     history: HistoryLoader,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, Some(history), None, None)
+    run_window(title, client, observer, tools, move |s| {
+        s.history = Some(history::History::new(history))
+    })
 }
 
 /// Open a window with searchable history and confirmed permanent deletion.
@@ -70,6 +71,7 @@ pub struct Workspace {
     history: HistoryLoader,
     remove: HistoryRemoval,
     choices: Option<ChoiceStyler>,
+    italic: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
 }
 
 impl Workspace {
@@ -79,12 +81,22 @@ impl Workspace {
             history,
             remove,
             choices: None,
+            italic: None,
         }
     }
 
     /// Describe the presentation of host-defined menu actions.
     pub fn with_choice_roles(mut self, roles: ChoiceStyler) -> Self {
         self.choices = Some(roles);
+        self
+    }
+
+    /// Identify messages the host presents in italics, such as inter-session correspondence.
+    pub fn with_italic_messages(
+        mut self,
+        predicate: fn(&roomkit_tui::protocol::Message) -> bool,
+    ) -> Self {
+        self.italic = Some(predicate);
         self
     }
 
@@ -96,15 +108,12 @@ impl Workspace {
         observer: SessionObserver,
         tools: ToolPresentations,
     ) -> io::Result<()> {
-        run_window(
-            title,
-            client,
-            observer,
-            tools,
-            Some(self.history),
-            Some(self.remove),
-            self.choices,
-        )
+        run_window(title, client, observer, tools, move |s| {
+            s.history = Some(history::History::new(self.history));
+            s.prepare_removal = Some(self.remove);
+            s.choice_roles = self.choices;
+            s.italic_messages = self.italic;
+        })
     }
 }
 
@@ -113,9 +122,7 @@ fn run_window(
     client: Client,
     observer: SessionObserver,
     tools: ToolPresentations,
-    history: Option<HistoryLoader>,
-    remove: Option<HistoryRemoval>,
-    roles: Option<ChoiceStyler>,
+    configure: impl FnOnce(&mut State) + 'static,
 ) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
@@ -134,9 +141,7 @@ fn run_window(
         .init(move || {
             let mut state = State::connected(client, observer, tools);
             state.app_title = title;
-            state.prepare_removal = remove;
-            state.choice_roles = roles;
-            state.history = history.map(history::History::new);
+            configure(&mut state);
             state
         })
         .on_close_request(|s, _: &mut Tx| {

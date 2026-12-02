@@ -6,7 +6,11 @@ impl State {
             return false;
         }
         self.session.keep_draft();
-        self.session.set_draft(&self.edit.text);
+        if self.session.draft_is_literal() {
+            self.session.set_message_draft(&self.edit.text);
+        } else {
+            self.session.set_draft(&self.edit.text);
+        }
         true
     }
 
@@ -23,7 +27,8 @@ impl State {
             return false;
         }
         let text = self.edit.text.trim();
-        (!text.is_empty() && !text.starts_with('/') && self.session.input_action().is_none())
+        let is_command = text.starts_with('/') && !self.session.draft_is_literal();
+        (!text.is_empty() && !is_command && self.session.input_action().is_none())
             || !self.session.images().is_empty()
             || (text.is_empty() && self.session.handed_to_a_live_turn().is_some())
     }

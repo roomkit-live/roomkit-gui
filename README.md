@@ -18,15 +18,16 @@ desktop edition and uses the same conversation history in the terminal.
 | Task | How it works |
 | --- | --- |
 | Start a conversation | The welcome screen shows the host's application caption and a centered composer. Enter sends, Shift+Enter adds a line, and pasting an image attaches it when the host accepts images. |
-| Follow a run | Agent replies stream directly into the transcript. Your messages appear in boxes and reasoning appears in smaller italic text. The working indicator shows elapsed time and the final outcome. Scrolling up reveals **Back to bottom**. Consecutive tool calls from one actor and run share an expandable row with their intention, outcome and output. |
+| Follow a run | Agent replies stream directly into the transcript. Your messages appear in boxes. Reasoning streams in italics and folds to its duration when finished. Click to expand it. The working indicator shows elapsed time and the final outcome. Scrolling up reveals **Back to bottom**. Consecutive tool calls from one actor and run share an expandable row with their intention, outcome and output. |
 | Steer an active turn | Enter hands a message to the running agent at its next step. **Send now** interrupts the work and starts answering the draft. **Answer now** does the same for a message already handed to the agent. |
 | Contact a session or executor | Type `@` at the start of a draft, filter by name and click a recipient or press Enter or Tab. The host opens the message or task form, or switches to the selected running task. |
+| Edit a message | Type `/` to complete commands and arguments. Up and Down recall earlier inputs at the edges of a draft. Images show their dimensions and typing a shell prefix shows its action before submission. |
 | Browse history | Search the sidebar by title, session ID or preview. Switching conversations preserves the filter, list order and text drafts. In a narrow window, open **Conversations** from the navigation rail. |
 | Remove a conversation | Hosts can enable permanent deletion with a confirmation. Cancelling drops the deletion ticket. When deleting the displayed conversation, the GUI opens a fresh draft before confirming deletion with the host. |
 | Choose an agent or model | The composer offers the host's mode, agent, model, effort and command controls. **Commands** fills the composer so you can edit before sending. The mode menu describes the available modes and sends your choice to the host. |
 | Manage profiles | Agent and provider catalogues adapt to the window width. Search existing profiles, add one, or change catalogues from the navigation rail. Forms keep unsaved edits until you save or close them. |
 | Inspect a session | **Details** shows model settings, measured context usage and actions supplied by the host. It opens beside a started conversation in a wide window and can be opened full-width in a narrow one. |
-| Answer a permission request | The prompt shows the proposed arguments. **Allow** and **Deny** apply to the displayed request. |
+| Answer a permission request | The prompt shows the requester and proposed arguments. **Open conversation** lets you inspect a delegated request at its source. **Allow** and **Deny** apply to the displayed request. |
 
 ## Use it in a Rust application
 

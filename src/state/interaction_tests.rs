@@ -1,0 +1,122 @@
+use super::State;
+use roomkit_tui::protocol::{
+    Actor, Command, CommandSpec, Event, ImageUpload, InputAction, Item, Message, Permission,
+    Snapshot,
+};
+use roomkit_tui::{Host, SessionObserver, connection};
+use rune::{Env, Runtime};
+use std::num::NonZeroUsize;
+
+fn state(snapshot: Snapshot) -> (State, Host) {
+    let (client, host) = connection(NonZeroUsize::MIN);
+    let mut s = State::connected(client, SessionObserver::default(), Default::default());
+    s.apply(Event::Snapshot(snapshot));
+    (s, host)
+}
+
+#[test]
+fn composer_identifies_each_staged_image_by_its_dimensions() {
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.can_attach_images = true;
+    let (mut s, _host) = state(snap);
+    for (width, height) in [(60, 45), (160, 90)] {
+        s.session
+            .add_image(ImageUpload::png("pasted.png", "AA==", width, height))
+            .unwrap();
+    }
+    let mut rt = Runtime::new(
+        s,
+        |s, _| crate::composer::input::with_choices(rune::col(), s, &s.kit),
+        (460., 320.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    let labels: Vec<_> = rt.elements().into_iter().filter_map(|e| e.text).collect();
+    for image in ["Image 1 · 60×45", "Image 2 · 160×90"] {
+        assert!(labels.iter().any(|label| label == image));
+    }
+}
+
+#[test]
+fn editing_a_recalled_message_or_restoring_its_draft_never_runs_a_shell_command() {
+    let mut snap = Snapshot::new("parent", "Test", Actor::new("agent", "Agent"));
+    snap.local_actor = Some("me".into());
+    snap.commands
+        .push(CommandSpec::new("shell", "Run a command"));
+    snap.input_actions
+        .push(InputAction::new('!', "shell", "Run here"));
+    snap.items
+        .push(Item::Message(Message::new("old", "me", "!literal")));
+    let (mut s, host) = state(snap.clone());
+    s.session.recall_input(true);
+    s.edit.replace_text(s.session.draft());
+    s.edit.insert(" after resume");
+    s.sync_input();
+    assert!(s.session.input_action().is_none());
+    s.apply(Event::Snapshot(Snapshot::new(
+        "other",
+        "Other",
+        Actor::new("agent", "Agent"),
+    )));
+    s.apply(Event::Snapshot(snap));
+    s.submit();
+    assert!(
+        matches!(host.try_recv().unwrap().command, Command::Submit { text, .. } if text == "!literal after resume")
+    );
+}
+
+#[test]
+fn opening_a_delegated_permission_keeps_it_pending_for_review() {
+    let mut snap = Snapshot::new("parent", "Test", Actor::new("agent", "Agent"));
+    snap.cycle_command = Some("tasks".into());
+    snap.commands
+        .push(CommandSpec::new("tasks", "Related tasks"));
+    let (mut s, host) = state(snap);
+    s.apply(Event::PermissionRequested {
+        conversation: "parent".into(),
+        permission: Permission::new("permit", "worker", "remote-run", "Write a note", "note.txt")
+            .with_origin("child"),
+    });
+    s.armed = true;
+    let mut rt = Runtime::new(
+        s,
+        |s, _| crate::cards::current(s, 1, &s.kit).unwrap(),
+        (900., 650.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    let (x, y) = rt.find("open-permission-room").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    assert!(
+        matches!(host.try_recv().unwrap().command, Command::Invoke {name, arguments} if name == "tasks" && arguments == "open child")
+    );
+    assert_eq!(rt.state.session.permissions().len(), 1);
+    assert!(host.try_recv().is_err());
+}
+
+#[test]
+fn a_named_markdown_link_opens_and_copies_its_destination() {
+    const URL: &str = "https://example.com/sign-in?request=sample";
+    let clipboard = rune::clipboard::memory();
+    let mut rt = Runtime::new(
+        State::default(),
+        |s, _| crate::view::markdown(&format!("[Open sign-in page](<{URL}>)"), &s.kit),
+        (640., 240.),
+        Env::new(true, 1.),
+    );
+    rt.use_clipboard(&clipboard);
+    rt.frame(0.);
+    let (x, y) = rt.find(URL).unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    assert_eq!(rt.take_url_requests(), [URL]);
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(0.);
+    rt.resolve_popup(Some("copy-link")).unwrap();
+    rt.frame(0.);
+    assert_eq!(clipboard.text().as_deref().map(String::as_str), Some(URL));
+}

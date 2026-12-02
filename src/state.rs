@@ -1,4 +1,6 @@
 mod choices;
+#[cfg(test)]
+mod interaction_tests;
 mod steering;
 
 use crate::dialogs::Dialogs;
@@ -25,9 +27,10 @@ pub(crate) struct State {
     pub brand: Option<crate::theme::Brand>,
     pub app_title: &'static str,
     pub tools: crate::ToolPresentations,
+    pub italic_messages: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
-    pub(crate) drafts: BTreeMap<ConversationId, String>,
+    pub(crate) drafts: BTreeMap<ConversationId, (String, bool)>,
     pub error: String,
     pub dialogs: Dialogs,
     pub closing: bool,
@@ -45,7 +48,7 @@ pub(crate) struct State {
     // Set only when the view has actually built the matching card.
     pub shown: Cell<Option<Instant>>,
     armed: bool,
-    epoch: Instant,
+    pub(crate) epoch: Instant,
     pub working_seconds: Option<u64>,
 }
 
@@ -58,6 +61,7 @@ impl Default for State {
             app_title: "RoomKit",
             tools: Default::default(),
             choice_roles: None,
+            italic_messages: None,
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
             drafts: BTreeMap::new(),
@@ -177,16 +181,17 @@ impl State {
             }
         }
         let before = self.session.snapshot().map(|s| s.conversation.clone());
+        let literal = self.session.draft_is_literal();
         let form = self.dialogs.before(&event, &self.session);
         self.session.apply_at(event, self.epoch.elapsed());
         if clear_draft || (reply_to_editor && self.session.draft().is_empty()) {
-            self.edit = TextEdit::default();
+            self.edit.replace_text("");
             self.session.set_draft("");
         }
         if let Some(room) = self.session.snapshot().map(|s| &s.conversation)
             && Some(room) != before.as_ref()
         {
-            self.change_conversation(before, room.clone());
+            self.change_conversation(before, room.clone(), literal);
         }
         self.dialogs.after(&self.session, form);
         let current = self.session.permissions().first().map(|p| p.id.clone());
@@ -197,16 +202,25 @@ impl State {
         }
     }
 
-    fn change_conversation(&mut self, previous: Option<ConversationId>, room: ConversationId) {
+    fn change_conversation(
+        &mut self,
+        previous: Option<ConversationId>,
+        room: ConversationId,
+        literal: bool,
+    ) {
         if let Some(previous) = previous
             && !self.edit.text.is_empty()
         {
             self.drafts
-                .insert(previous, std::mem::take(&mut self.edit.text));
+                .insert(previous, (std::mem::take(&mut self.edit.text), literal));
         }
-        let draft = self.drafts.remove(&room).unwrap_or_default();
+        let (draft, literal) = self.drafts.remove(&room).unwrap_or_default();
         self.edit = TextEdit::new(&draft);
-        self.session.set_draft(draft);
+        if literal {
+            self.session.set_message_draft(draft);
+        } else {
+            self.session.set_draft(draft);
+        }
         self.submitted = None;
         self.error.clear();
         self.page = Page::Conversation;
@@ -278,11 +292,18 @@ impl State {
             self.error = "Message exceeds the 64 KiB limit.".into();
             return;
         }
-        if let Some(menu) = self.composer_choices() {
+        let input = self.session.input_command();
+        if let Some(menu) = self.composer_choices()
+            && (self.session.input_choices().is_some()
+                || (!menu.entries().is_empty()
+                    && !input
+                        .as_ref()
+                        .is_ok_and(|cmd| self.session.is_complete_invocation(cmd))))
+        {
             self.choose_argument(menu.selected());
             return;
         }
-        match self.session.input_command() {
+        match input {
             Ok(command) => self.submit_command(command),
             Err(error) => self.error = error.to_string(),
         }

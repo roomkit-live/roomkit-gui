@@ -7,6 +7,10 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ### Added
 
+- Open and copy Markdown links. Review a delegated permission in its originating conversation and see who requested and decided each action.
+- Complete slash commands and arguments, recall earlier inputs, see shell and image labels, and use Escape to dismiss a list or interrupt work. The native editor recognizes the send-now shortcut.
+- Finished reasoning folds to its duration. Details retain the last context report on refusal and distinguish cache usage, conversation cost and the cost of related tasks.
+
 - Typing a host completion prefix such as `@` opens a filterable list by the message editor. Click a recipient or use the arrows and Tab or Enter. Message and executor task forms support Ctrl+S.
 
 - The running window uses the RoomKit mark as its native application icon, including in the macOS Dock.

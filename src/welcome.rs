@@ -81,5 +81,5 @@ fn prompt(s: &State, snap: &Snapshot) -> El {
                 .build(k),
         );
     }
-    crate::recipients::with_choices(col().w_full().gap(4.0).child(input), s, k).child(footer)
+    composer::input::with_choices(col().w_full().gap(4.0).child(input), s, k).child(footer)
 }

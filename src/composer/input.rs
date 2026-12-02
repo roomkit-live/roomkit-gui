@@ -1,4 +1,4 @@
-//! Host-provided first-argument choices beside either message editor.
+//! Shared hints, completions and history navigation for the two native composers.
 use crate::{
     state::State,
     theme::{ACTIVE, INK, LIGHT, LINE, MUTED, RAIL, caption},
@@ -9,6 +9,23 @@ use rune_kit::Kit;
 const LIST: &str = "composer-choices";
 
 pub(crate) fn with_choices(container: El, s: &State, k: &Kit) -> El {
+    let mut container = container;
+    for (index, image) in s.session.images().iter().enumerate() {
+        container = container.child(caption(format!(
+            "Image {} · {}×{}",
+            index + 1,
+            image.width,
+            image.height
+        )));
+    }
+    if let Some(action) = s.session.input_action()
+        && !action.complete
+    {
+        container = container.child(caption(format!(
+            "{} {} · Enter to run",
+            action.prefix, action.description
+        )));
+    }
     let Some(menu) = s.composer_choices() else {
         return container;
     };
@@ -58,7 +75,7 @@ pub(crate) fn with_choices(container: El, s: &State, k: &Kit) -> El {
         }
         list = list.child(
             item.key(format!("{LIST}-{i}"))
-                .on_press(move |s: &mut State| {
+                .on_press_tx(move |s: &mut State, tx| {
                     s.sync_input();
                     if s.session
                         .snapshot()
@@ -68,6 +85,9 @@ pub(crate) fn with_choices(container: El, s: &State, k: &Kit) -> El {
                             .is_some_and(|e| e.replacement == address)
                     {
                         s.choose_argument(i);
+                        if s.session.input_choices().is_none() {
+                            tx.focus_when_shown("composer", false);
+                        }
                     }
                 }),
         );
@@ -78,12 +98,22 @@ pub(crate) fn with_choices(container: El, s: &State, k: &Kit) -> El {
 }
 
 pub(crate) fn key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    s.sync_input();
+    if key.mods.ctrl && !key.mods.alt && !key.mods.shift {
+        let letter = match &key.key {
+            Key::Command(c) => Some(*c),
+            Key::Text(t) if t.len() == 1 => t.chars().next(),
+            _ => None,
+        };
+        if matches!(letter, Some('p' | 'n')) {
+            return recall(s, letter == Some('p'), true);
+        }
+    }
     if key.mods.ctrl || key.mods.cmd || key.mods.alt || key.mods.shift {
         return false;
     }
-    s.sync_input();
     let Some(menu) = s.composer_choices() else {
-        return false;
+        return history_key(s, key);
     };
     match key.key {
         Key::Up | Key::Down => {
@@ -92,8 +122,46 @@ pub(crate) fn key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
             tx.scroll_into_view_in(LIST, format!("{LIST}-{}", menu.selected()));
         }
         Key::Escape => s.session.menu_mut().dismiss(),
-        Key::Tab | Key::Enter => s.choose_argument(menu.selected()),
+        Key::Tab => {
+            let edit = s.session.input_choices().is_none();
+            s.choose_argument(menu.selected());
+            if edit {
+                tx.focus_when_shown("composer", false);
+            }
+        }
+        Key::Enter => s.submit(),
         _ => return false,
     }
+    true
+}
+
+fn history_key(s: &mut State, key: &KeyEvent) -> bool {
+    let previous = match key.key {
+        Key::Up => true,
+        Key::Down => false,
+        _ => return false,
+    };
+    recall(s, previous, false)
+}
+
+fn recall(s: &mut State, previous: bool, whole: bool) -> bool {
+    if s.edit.anchor != s.edit.focus
+        || s.session.images_pending()
+        || s.session.sends_after_interruption()
+    {
+        return false;
+    }
+    let (before, after) = s.edit.text.split_at(s.edit.focus);
+    if !whole
+        && !s.session.browsing_inputs()
+        && (if previous { before } else { after }).contains('\n')
+    {
+        return false;
+    }
+    s.session.recall_input(previous);
+    if s.session.draft() == s.edit.text {
+        return false;
+    }
+    s.edit.replace_text(s.session.draft());
     true
 }

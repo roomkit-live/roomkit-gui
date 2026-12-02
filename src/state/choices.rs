@@ -3,15 +3,23 @@ use roomkit_tui::protocol::Command;
 
 impl State {
     pub(crate) fn choose_argument(&mut self, index: usize) {
-        if self.composer_choices().is_some()
-            && let Some(command) = self.session.input_choice(index)
-        {
+        if self.composer_choices().is_none() {
+            return;
+        }
+        if let Some(command) = self.session.input_choice(index) {
             self.submit_command(command);
+        } else if self.session.input_choices().is_none() && self.session.accept_completion_at(index)
+        {
+            self.edit.replace_text(self.session.draft());
         }
     }
 
     pub(super) fn submit_command(&mut self, command: Command) {
+        let remember = !matches!(command, Command::SubmitImages { .. });
         if let Some(id) = self.send(command) {
+            if remember {
+                self.session.remember_input();
+            }
             self.submitted = Some((id, self.edit.text.clone()));
             self.page = Page::Conversation;
         }
@@ -29,7 +37,10 @@ impl State {
         {
             return None;
         }
-        self.session.input_choices()
+        self.session
+            .menu()
+            .is_visible()
+            .then(|| self.session.menu())
     }
 
     pub(super) fn request_choices(&mut self) -> bool {

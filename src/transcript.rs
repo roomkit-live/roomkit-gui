@@ -1,11 +1,12 @@
 mod activity;
 mod output;
+mod thinking;
 
 use crate::state::State;
 use crate::theme::*;
-use crate::view::{body, button, markdown};
+use crate::view::{body, button, message_markdown};
 use roomkit_tui::protocol::{Decision, Item, Message, Snapshot};
-use rune::{El, Span, TextStyle, col, el, rich, row, text};
+use rune::{El, TextStyle, col, el, row, text};
 use rune_kit::Kit;
 
 pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
@@ -27,25 +28,23 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
             Item::Tool { actor, run, call } => {
                 activity::Group::collect(actor, run, call, &mut items).view(s, snap, k)
             }
-            Item::Thinking(t) if !t.text.is_empty() => col()
-                .key(format!("thinking-{}-{}", t.run.as_str(), t.id.as_str()))
-                .gap(4.0)
-                .child(caption("Reasoning"))
-                .child(
-                    rich(&t.text, vec![Span::new(0, t.text.len()).italic()])
-                        .font(TextStyle::new(13.0, 400.0))
-                        .color(*MUTED)
-                        .wrap_anywhere()
-                        .selectable(true),
-                ),
+            Item::Thinking(t) if !t.text.is_empty() => thinking::block(s, snap, t, k),
             Item::Approval(a) => {
                 let decision = match a.decision {
                     Decision::Allow => "Allowed",
                     Decision::Deny => "Denied",
                     _ => "Permission decision",
                 };
-                caption(format!("{decision} · {}", a.permission.title))
-                    .key(format!("approval-{}", a.permission.id.as_str()))
+                caption(format!(
+                    "{} · {decision} · {} · {} · this time",
+                    s.session.actor_name(&a.decided_by),
+                    s.session.actor_name(&a.permission.actor),
+                    a.permission
+                        .summary
+                        .as_deref()
+                        .unwrap_or(&a.permission.title)
+                ))
+                .key(format!("approval-{}", a.permission.id.as_str()))
             }
             _ => continue,
         };
@@ -55,7 +54,13 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
 }
 
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
+    let italic = s.italic_messages.is_some_and(|style| style(m));
     if snap.local_actor.as_ref() == Some(&m.actor) {
+        let content = if italic {
+            body(&m.text).font(TextStyle::new(15.0, 400.0).italic())
+        } else {
+            body(&m.text)
+        };
         let bubble = row()
             .w_full()
             .min_w(0.0)
@@ -65,7 +70,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .fill(*SLATE)
             .radius(8.0)
             .child(text("›").color(*LIGHT).a11y_hidden())
-            .child(body(&m.text).wrap_anywhere().min_w(0.0).grow(1.0));
+            .child(content.wrap_anywhere().min_w(0.0).grow(1.0));
         let note = match s.session.steering(&m.id) {
             Some(roomkit_tui::Steering::Handed) => {
                 "Sent to the running turn · waiting for its next step"
@@ -90,5 +95,5 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         .min_w(0.0)
         .gap(5.0)
         .child(author)
-        .child(markdown(&m.text, k))
+        .child(message_markdown(&m.text, k, italic))
 }

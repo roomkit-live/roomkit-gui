@@ -1,3 +1,5 @@
+pub(crate) mod input;
+
 use crate::{
     state::{Page, State},
     theme::*,
@@ -40,7 +42,7 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .build(k),
         );
     }
-    crate::recipients::with_choices(composer, s, k)
+    input::with_choices(composer, s, k)
         .child(editor(field, k))
         .child(footer.child(send))
 }
@@ -56,9 +58,11 @@ pub(super) fn editor(field: TextArea, k: &Kit) -> El {
         .on_edit(|s: &mut State| &mut s.edit)
         .on_input_paste(paste_image)
         .on_key(|s: &mut State, key, _| {
-            let shortcut = key.mods.ctrl
-                && (key.key == Key::Enter
-                    || matches!(&key.key, Key::Text(t) if t.eq_ignore_ascii_case("s")));
+            let shortcut = key.is_command('s')
+                || (key.mods.ctrl
+                    && (key.key == Key::Enter
+                        || matches!(&key.key, Key::Command('s'))
+                        || matches!(&key.key, Key::Text(t) if t.eq_ignore_ascii_case("s"))));
             if shortcut && !key.mods.shift && !key.mods.alt {
                 if s.can_send_now() {
                     s.send_now();
@@ -69,6 +73,15 @@ pub(super) fn editor(field: TextArea, k: &Kit) -> El {
             } else if key.key == Key::Escape && s.session.sends_after_interruption() {
                 s.session.keep_draft();
                 true
+            } else if key.key == Key::Escape {
+                if let Some(run) = s.session.active_run().cloned()
+                    && s.session.snapshot().is_some_and(|snap| snap.can_interrupt)
+                    && !s.session.interrupting()
+                {
+                    s.send(Command::Interrupt { run });
+                    return true;
+                }
+                false
             } else if key.key == Key::Enter && !key.mods.shift {
                 s.submit();
                 true
@@ -77,7 +90,7 @@ pub(super) fn editor(field: TextArea, k: &Kit) -> El {
             }
         })
         .build(k)
-        .on_key_preview(crate::recipients::key)
+        .on_key_preview(input::key)
         .key("composer")
 }
 

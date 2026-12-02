@@ -6,10 +6,17 @@ use rune::{Color, El, TextStyle, col, el, row, text};
 use rune_kit::Kit;
 
 pub(super) fn usage(s: &State, parts: &[MeterSegment], remainder: Option<&str>, k: &Kit) -> El {
-    let ctx = s.session.context();
+    let measured = s.session.displayed_context();
+    let refused = s.session.context_exceeded();
     let mut block = col().w_full().gap(6.0);
     let mut segments = parts.to_vec();
-    if let Some(ctx) = ctx {
+    if refused {
+        block = block.child(caption("Refused: over capacity").color(k.c.warning.fg));
+    }
+    if let Some((ctx, previous)) = measured {
+        if previous || refused {
+            block = block.child(caption("Last report"));
+        }
         let capacity = ctx.capacity.filter(|n| *n > 0);
         let count = amount(ctx.tokens, ctx.estimated);
         let note = capacity.map_or_else(
@@ -50,7 +57,7 @@ pub(super) fn usage(s: &State, parts: &[MeterSegment], remainder: Option<&str>, 
         if sum(parts) > ctx.tokens {
             block = block.child(caption("Estimates exceed measured usage."));
         }
-    } else {
+    } else if !refused {
         block = block.child(caption("Awaiting context measurement"));
     }
     consumption(legend(block, &segments, k), s)
@@ -72,22 +79,30 @@ fn consumption(mut block: El, s: &State) -> El {
             ),
             *INK,
         ));
+        if usage.cached_input_tokens != 0 || usage.cache_write_input_tokens != 0 {
+            block = block.child(metric(
+                "Prompt cache",
+                &format!(
+                    "{} read / {} written",
+                    usage.cached_input_tokens, usage.cache_write_input_tokens
+                ),
+                *INK,
+            ));
+        }
     }
-    if let Some(cost) = s.session.total_cost() {
-        let value = format!(
-            "≈ {:.4} {}",
-            cost.micros as f64 / 1_000_000.0,
-            cost.currency
-        );
-        block = block.child(metric(
-            if cost.complete {
-                "Total cost"
-            } else {
-                "Partial cost"
-            },
-            &value,
-            *INK,
-        ));
+    for (label, cost) in [
+        ("Conversation cost", s.session.cost().cloned()),
+        ("Total cost", s.session.total_cost()),
+    ] {
+        if let Some(cost) = cost {
+            let partial = if cost.complete { "" } else { " (partial)" };
+            let value = format!(
+                "≈ {:.4} {}{partial}",
+                cost.micros as f64 / 1_000_000.0,
+                cost.currency
+            );
+            block = block.child(metric(label, &value, *INK));
+        }
     }
     block
 }

@@ -44,10 +44,26 @@ pub(crate) fn invoke(name: &str, arg: &str) -> Command {
 }
 
 pub(crate) fn markdown(content: &str, k: &Kit) -> El {
-    Markdown::new(content)
-        .selectable(true)
+    message_markdown(content, k, false)
+}
+
+pub(crate) fn message_markdown(content: &str, k: &Kit, italic: bool) -> El {
+    let mut md = Markdown::new(content);
+    if italic {
+        md = md.style(rune_kit::MarkdownStyle::from_kit(k).body_font(k.ty.body.italic()));
+    }
+    md.selectable(true)
         .tasks_read_only()
-        .link_menu(false)
+        .on_link_tx(|s: &mut State, url, tx| {
+            let result = tx.open_url_then(url, |s: &mut State, result, _| {
+                if result.is_err() {
+                    s.error = "Could not open the link. Use Copy Link to open it manually.".into();
+                }
+            });
+            if result.is_err() {
+                s.error = "This link cannot be opened.".into();
+            }
+        })
         .wrap_anywhere(true)
         .wrap_code(true)
         .build(k)
@@ -249,6 +265,7 @@ fn activity_status(s: &State, k: &Kit) -> El {
     } else {
         s.session.execution_outcome().map(|outcome| match outcome {
             RunOutcome::Completed => "Execution completed",
+            RunOutcome::Failed if s.session.run_exceeded_context() => "Context limit exceeded",
             RunOutcome::Failed => "Execution failed",
             RunOutcome::Interrupted => "Execution interrupted",
             _ => "Execution finished",
@@ -365,7 +382,8 @@ fn catalogue(s: &State, snap: &Snapshot, columns: usize, k: &Kit) -> El {
                     if s.modal() || !s.session.snapshot().is_some_and(|v| v.conversation == room) {
                         return;
                     }
-                    s.edit = TextEdit::new(format!("/{name} "));
+                    s.session.set_draft(format!("/{name} "));
+                    s.edit = TextEdit::new(s.session.draft());
                     s.page = Page::Conversation;
                     tx.focus_when_shown("composer", false);
                 },

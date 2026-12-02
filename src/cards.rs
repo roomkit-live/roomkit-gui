@@ -26,12 +26,16 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         for choice in &spec.actions {
             card = card.child(choice_button(choice, &spec.command, generation, k));
         }
-        return Some(sheet(
-            &spec.title,
-            None,
-            card,
-            dismiss(&spec.command, Some(&spec.dismiss), generation, k),
-        ));
+        let close = close_action(&spec.command, Some(&spec.dismiss), generation);
+        return Some(
+            sheet(
+                &spec.title,
+                None,
+                card,
+                dismiss(&spec.command, Some(&spec.dismiss), generation, k),
+            )
+            .on_escape(move |s, _| close(s)),
+        );
     }
     let picker = s.session.picker()?;
     if let Some(menu) = crate::menus::profile_menu(s, picker, columns, k) {
@@ -59,12 +63,16 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     for choice in matches {
         list = list.child(choice_button(choice, picker.command(), generation, k));
     }
-    Some(sheet(
-        picker.title(),
-        Some(filter),
-        list,
-        dismiss(picker.command(), None, generation, k),
-    ))
+    let close = close_action(picker.command(), None, generation);
+    Some(
+        sheet(
+            picker.title(),
+            Some(filter),
+            list,
+            dismiss(picker.command(), None, generation, k),
+        )
+        .on_escape(move |s, _| close(s)),
+    )
 }
 
 pub(crate) fn visible(s: &State, generation: u64) -> bool {
@@ -103,18 +111,20 @@ pub(crate) fn activate(name: &str, value: &str, generation: u64) -> impl Fn(&mut
 }
 
 pub(crate) fn dismiss(name: &str, arg: Option<&str>, generation: u64, k: &Kit) -> El {
+    button("Close", close_action(name, arg, generation), k)
+}
+
+pub(crate) fn close_action(
+    name: &str,
+    arg: Option<&str>,
+    generation: u64,
+) -> impl Fn(&mut State) + use<> {
     let command = arg.map(|value| invoke(name, value));
-    button(
-        "Close",
-        move |s| {
-            if visible(s, generation)
-                && command.as_ref().is_none_or(|c| s.send(c.clone()).is_some())
-            {
-                s.dialogs.dismiss();
-            }
-        },
-        k,
-    )
+    move |s| {
+        if visible(s, generation) && command.as_ref().is_none_or(|c| s.send(c.clone()).is_some()) {
+            s.dialogs.dismiss();
+        }
+    }
 }
 
 // Direction overrides and invisible controls in approval details should be inspectable.
@@ -136,14 +146,38 @@ fn permission(s: &State, p: &Permission, k: &Kit) -> El {
     if s.shown.get().is_none() {
         s.shown.set(Some(Instant::now()));
     }
-    let mut card = panel().child(body(literal(&p.title)));
+    let mut card = panel()
+        .child(body(literal(&p.title)))
+        .child(caption(format!(
+            "Requested by {}",
+            literal(s.session.actor_name(&p.actor))
+        )));
     if let Some(origin) = &p.origin {
         card = card.child(body(format!("Conversation · {}", literal(origin.as_str()))));
     }
     if let Some(summary) = &p.summary {
         card = card.child(body(literal(summary)));
     }
-    let mut actions = row().gap(10.0);
+    let mut actions = row().gap(10.0).flex_wrap();
+    if s.session.open_permission_room().is_some() {
+        let id = p.id.clone();
+        actions = actions.child(
+            button(
+                "Open conversation",
+                move |s| {
+                    if !s.closing
+                        && s.approve_ready(&id)
+                        && let Some(cmd) = s.session.open_permission_room()
+                    {
+                        s.send(cmd);
+                    }
+                },
+                k,
+            )
+            .key("open-permission-room")
+            .disabled(!s.approve_ready(&p.id)),
+        );
+    }
     for (label, decision) in [("Deny", Decision::Deny), ("Allow", Decision::Allow)] {
         let id = p.id.clone();
         actions = actions.child(

@@ -43,16 +43,24 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, k: &Kit) -> El {
             .disabled(busy),
         )
         .child(dismiss(&spec.command, cancel, generation, k).disabled(busy && cancel.is_none()));
-    sheet(&spec.title, None, fields, actions).on_key_preview(move |s: &mut State, key, _| {
-        let save = key.is_command('s')
-            || (key.mods.ctrl
-                && matches!(&key.key, rune::Key::Text(t) if t.eq_ignore_ascii_case("s")));
-        if save && !key.mods.shift && !key.mods.alt && visible(s, generation) {
-            save_form(s);
-            return true;
-        }
-        false
-    })
+    let close = crate::cards::close_action(&spec.command, cancel, generation);
+    let can_close = !busy || cancel.is_some();
+    sheet(&spec.title, None, fields, actions)
+        .on_escape(move |s: &mut State, _| {
+            if can_close {
+                close(s);
+            }
+        })
+        .on_key_preview(move |s: &mut State, key, _| {
+            let save = key.is_command('s')
+                || (key.mods.ctrl
+                    && matches!(&key.key, rune::Key::Text(t) if t.eq_ignore_ascii_case("s")));
+            if save && !key.mods.shift && !key.mods.alt && visible(s, generation) {
+                save_form(s);
+                return true;
+            }
+            false
+        })
 }
 
 fn field_view(s: &State, field: &FormField, edit: &TextEdit, index: usize, k: &Kit) -> El {
