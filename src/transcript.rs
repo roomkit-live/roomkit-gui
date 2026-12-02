@@ -56,7 +56,7 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
 
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
     if snap.local_actor.as_ref() == Some(&m.actor) {
-        return row()
+        let bubble = row()
             .w_full()
             .min_w(0.0)
             .gap(10.0)
@@ -66,6 +66,15 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .radius(8.0)
             .child(text("›").color(*LIGHT).a11y_hidden())
             .child(body(&m.text).wrap_anywhere().min_w(0.0).grow(1.0));
+        let note = match s.session.steering(&m.id) {
+            Some(roomkit_tui::Steering::Handed) => {
+                "Sent to the running turn · waiting for its next step"
+            }
+            Some(roomkit_tui::Steering::Read) => "Read by the running turn",
+            Some(roomkit_tui::Steering::OwnTurn) => "Answered in its own turn",
+            _ => return bubble,
+        };
+        return col().w_full().gap(3.0).child(bubble).child(caption(note));
     }
     let author = row()
         .center_y()

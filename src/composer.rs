@@ -14,12 +14,33 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let send = primary("Send")
         .icon(&glyphs::ARROW_RIGHT)
         .on_press(State::submit)
-        .disabled(!can_send(s))
+        .disabled(!can_send(s) || s.session.sends_after_interruption())
         .build(k)
         .key("send");
-    panel()
-        .child(editor(field, k))
-        .child(actions(s, snap, k).child(send))
+    let mut footer = actions(s, snap, k);
+    let mut composer = panel();
+    if s.session.sends_after_interruption() {
+        composer = composer.child(caption(
+            "Waiting for the current work to stop · Esc to cancel",
+        ));
+    } else if s.can_send_now() {
+        if snap.can_steer && !s.edit.text.trim().is_empty() && s.session.images().is_empty() {
+            composer = composer.child(caption("Enter sends to the running turn at its next step."));
+        }
+        let label = if can_send(s) {
+            "Send now"
+        } else {
+            "Answer now"
+        };
+        footer = footer.child(
+            Button::new(label)
+                .variant(ButtonVariant::Outline)
+                .help("Interrupt the current work and answer now (Ctrl+Enter or Ctrl+S)")
+                .on_press(State::send_now)
+                .build(k),
+        );
+    }
+    composer.child(editor(field, k)).child(footer.child(send))
 }
 
 pub(super) fn can_send(s: &State) -> bool {
@@ -33,7 +54,20 @@ pub(super) fn editor(field: TextArea, k: &Kit) -> El {
         .on_edit(|s: &mut State| &mut s.edit)
         .on_input_paste(paste_image)
         .on_key(|s: &mut State, key, _| {
-            if key.key == Key::Enter && !key.mods.shift {
+            let shortcut = key.mods.ctrl
+                && (key.key == Key::Enter
+                    || matches!(&key.key, Key::Text(t) if t.eq_ignore_ascii_case("s")));
+            if shortcut && !key.mods.shift && !key.mods.alt {
+                if s.can_send_now() {
+                    s.send_now();
+                } else {
+                    s.submit();
+                }
+                true
+            } else if key.key == Key::Escape && s.session.sends_after_interruption() {
+                s.session.keep_draft();
+                true
+            } else if key.key == Key::Enter && !key.mods.shift {
                 s.submit();
                 true
             } else {

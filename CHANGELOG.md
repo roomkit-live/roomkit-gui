@@ -7,6 +7,10 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ### Added
 
+- The running window uses the RoomKit mark as its native application icon, including in the macOS Dock.
+- Scrolling up reveals **Back to bottom**. Execution outcomes and durations remain visible after work ends, and the background status opens the host's process or task list.
+- Messages sent to a running turn show when the agent receives or reads them. **Send now** and **Answer now** share the terminal's interruption and retry behavior, also available with Ctrl+S or Ctrl+Enter.
+
 - A Rune desktop window for the RoomKit conversation protocol with streamed
   responses, a multiline composer, clipboard image attachments and host-defined
   tool presentations.

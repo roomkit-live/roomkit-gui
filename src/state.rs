@@ -1,3 +1,5 @@
+mod steering;
+
 use crate::dialogs::Dialogs;
 use roomkit_tui::protocol::{Command, ConversationId, Event, PermissionId, RequestId};
 use roomkit_tui::{APPROVAL_ARMING_DELAY, Client, Limits, Session, SessionObserver};
@@ -36,6 +38,7 @@ pub(crate) struct State {
     pub history_filter: TextEdit,
     pub details: Option<bool>,
     pub visible_items: usize,
+    pub timeline_at_bottom: bool,
     submitted: Option<(RequestId, String)>,
     permission: Option<PermissionId>,
     // Set only when the view has actually built the matching card.
@@ -68,6 +71,7 @@ impl Default for State {
             history_filter: TextEdit::default(),
             details: None,
             visible_items: 64,
+            timeline_at_bottom: true,
             submitted: None,
             permission: None,
             shown: Cell::new(None),
@@ -95,6 +99,7 @@ impl State {
     pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
         let room_before = self.session.snapshot().map(|s| s.conversation.clone());
         let had_modal = self.modal();
+        self.sync_input();
         let mut changed = false;
         let mut delay = Duration::from_millis(40);
         for _ in 0..128 {
@@ -122,6 +127,7 @@ impl State {
             changed |= history.poll(room);
         }
         changed |= crate::removal::poll(self);
+        changed |= self.advance_send_now();
         changed |= self.tick_working_clock();
         if let Some(snap) = self.session.snapshot()
             && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
@@ -138,6 +144,8 @@ impl State {
     }
 
     pub fn apply(&mut self, event: Event) {
+        self.sync_input();
+        let reply_to_editor = matches!(event, Event::Reply { .. }) && !self.edit.text.is_empty();
         crate::removal::on_event(self, &event);
         if let Event::Reply {
             request,
@@ -170,7 +178,7 @@ impl State {
         let before = self.session.snapshot().map(|s| s.conversation.clone());
         let form = self.dialogs.before(&event, &self.session);
         self.session.apply_at(event, self.epoch.elapsed());
-        if clear_draft {
+        if clear_draft || (reply_to_editor && self.session.draft().is_empty()) {
             self.edit = TextEdit::default();
             self.session.set_draft("");
         }
@@ -202,14 +210,14 @@ impl State {
         self.error.clear();
         self.page = Page::Conversation;
         self.visible_items = 64;
+        self.timeline_at_bottom = true;
         self.permission = None;
     }
 
     fn tick_working_clock(&mut self) -> bool {
         let seconds = self
             .session
-            .active_run()
-            .and_then(|_| self.session.run_elapsed(self.epoch.elapsed()))
+            .run_elapsed(self.epoch.elapsed())
             .map(|elapsed| elapsed.as_secs());
         std::mem::replace(&mut self.working_seconds, seconds) != seconds
     }
@@ -257,7 +265,12 @@ impl State {
     }
 
     pub fn submit(&mut self) {
-        if self.submitted.is_some() || self.modal() || self.closing {
+        self.sync_input();
+        if self.submitted.is_some()
+            || self.session.sends_after_interruption()
+            || self.modal()
+            || self.closing
+        {
             return;
         }
         if self.edit.text.len() > roomkit_tui::protocol::limits::MAX_TEXT_BYTES {
@@ -374,6 +387,81 @@ mod tests {
         assert!(matches!(
             host.try_recv().unwrap().command,
             Command::Submit { .. }
+        ));
+    }
+
+    #[test]
+    fn send_now_waits_for_the_cut_and_only_clears_the_accepted_draft() {
+        let (mut s, host) = fixture();
+        let mut snap = s.session.snapshot().unwrap().clone();
+        snap.can_interrupt = true;
+        snap.can_cut_to_send = true;
+        s.apply(Event::Snapshot(snap));
+        s.apply(Event::RunStarted {
+            conversation: "room".into(),
+            run: "run".into(),
+            answers: None,
+        });
+        s.edit = TextEdit::new("Follow up");
+        s.send_now();
+        let cut = host.try_recv().unwrap();
+        assert!(matches!(cut.command, Command::Interrupt { .. }));
+        assert!(s.session.sends_after_interruption());
+        s.apply(Event::Reply {
+            request: cut.id,
+            error: None,
+        });
+        s.apply(Event::RunFinished {
+            conversation: "room".into(),
+            run: "run".into(),
+            outcome: roomkit_tui::protocol::RunOutcome::Interrupted,
+        });
+        assert!(s.advance_send_now());
+        let submit = host.try_recv().unwrap();
+        assert!(matches!(submit.command, Command::Submit { ref text, .. } if text == "Follow up"));
+        assert_eq!(s.edit.text, "Follow up");
+        s.apply(Event::Reply {
+            request: submit.id,
+            error: None,
+        });
+        assert!(s.edit.text.is_empty());
+        assert!(!s.advance_send_now());
+    }
+
+    #[test]
+    fn answering_a_handed_message_does_not_submit_its_text_again() {
+        let (mut s, host) = fixture();
+        let mut snap = s.session.snapshot().unwrap().clone();
+        snap.can_steer = true;
+        snap.can_answer = true;
+        snap.can_interrupt = true;
+        snap.can_cut_to_send = true;
+        s.apply(Event::Snapshot(snap));
+        s.apply(Event::RunStarted {
+            conversation: "room".into(),
+            run: "r".into(),
+            answers: None,
+        });
+        s.apply(Event::MessageSteered {
+            conversation: "room".into(),
+            run: "r".into(),
+            message: "m".into(),
+        });
+        assert!(s.can_send_now());
+        s.send_now();
+        assert!(matches!(
+            host.try_recv().unwrap().command,
+            Command::Interrupt { .. }
+        ));
+        s.apply(Event::RunFinished {
+            conversation: "room".into(),
+            run: "r".into(),
+            outcome: roomkit_tui::protocol::RunOutcome::Interrupted,
+        });
+        assert!(s.advance_send_now());
+        assert!(matches!(
+            host.try_recv().unwrap().command,
+            Command::Answer { .. }
         ));
     }
 

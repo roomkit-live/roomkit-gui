@@ -117,6 +117,8 @@ fn run_window(
 ) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
+    rune::set_app_icon(include_bytes!("../assets/roomkit-mark-512.png").as_slice())
+        .map_err(io::Error::other)?;
     let spec = AppSpec {
         setup: Some(|s: &mut State, wake| {
             s.brand = Some(theme::Brand::load(&rune::ImageCache::new(wake)))

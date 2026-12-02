@@ -106,7 +106,11 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         mode_menu(s, snap, mode, k)
     } else if s.page == Page::Commands {
         catalogue(s, snap, columns, k)
-    } else if snap.items.is_empty() && !s.working() {
+    } else if snap.items.is_empty()
+        && !s.working()
+        && s.session.execution_outcome().is_none()
+        && s.session.background().is_none()
+    {
         crate::welcome::screen(s, snap, workspace_width, height)
     } else {
         conversation(s, snap, k)
@@ -175,6 +179,8 @@ fn header(snap: &Snapshot) -> El {
 
 fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut area = col().grow(1.0).min_h(0.0).min_w(0.0).items_center();
+    let room = snap.conversation.clone();
+    let timeline = format!("timeline-{}", room.as_str());
     let feed = crate::transcript::transcript(s, snap, k)
         .w_full()
         .max_w(860.0)
@@ -183,28 +189,33 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
         .py(18.0);
     area = area.child(
         col()
-            .key(format!("timeline-{}", snap.conversation.as_str()))
+            .key(&timeline)
             .w_full()
             .items_center()
             .min_h(0.0)
             .grow(1.0)
             .scroll(ScrollSpec { stick_bottom: true })
+            .on_at_bottom_if(move |s: &mut State, at| {
+                if !s
+                    .session
+                    .snapshot()
+                    .is_some_and(|snap| snap.conversation == room)
+                {
+                    return false;
+                }
+                std::mem::replace(&mut s.timeline_at_bottom, at) != at
+            })
             .child(feed),
     );
-    if s.working() {
+    if !s.timeline_at_bottom {
         area = area.child(
-            row()
-                .w_full()
-                .max_w(860.0)
-                .px(20.0)
-                .py(5.0)
-                .gap(8.0)
-                .center_y()
-                .role("status")
-                .child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k))
-                .child(caption(working_label(s))),
+            Button::new("Back to bottom")
+                .variant(ButtonVariant::Outline)
+                .on_press_tx(move |_: &mut State, tx| tx.scroll_to_bottom(&timeline))
+                .build(k),
         );
     }
+    area = area.child(activity_status(s, k));
     area.child(
         col()
             .w_full()
@@ -215,19 +226,60 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
     )
 }
 
-fn working_label(s: &State) -> String {
-    match s.working_seconds {
-        Some(s @ 3600..) => format!(
-            "Working… · {}h {:02}m {:02}s",
-            s / 3600,
-            s / 60 % 60,
-            s % 60
-        ),
-        Some(s @ 60..) => format!("Working… · {}m {:02}s", s / 60, s % 60),
-        Some(s) => format!("Working… · {s}s"),
-        None if s.session.active_run().is_some() => "Working… · elapsed unknown".into(),
-        None => "Working…".into(),
+fn elapsed(seconds: u64) -> String {
+    match seconds {
+        s @ 3600.. => format!("{}h {:02}m {:02}s", s / 3600, s / 60 % 60, s % 60),
+        s @ 60.. => format!("{}m {:02}s", s / 60, s % 60),
+        s => format!("{s}s"),
     }
+}
+
+fn activity_status(s: &State, k: &Kit) -> El {
+    use roomkit_tui::protocol::RunOutcome;
+    let mut bar = row()
+        .w_full()
+        .max_w(860.0)
+        .px(20.0)
+        .gap(8.0)
+        .center_y()
+        .role("status");
+    let label = if s.working() {
+        bar = bar.child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k));
+        Some("Working…")
+    } else {
+        s.session.execution_outcome().map(|outcome| match outcome {
+            RunOutcome::Completed => "Execution completed",
+            RunOutcome::Failed => "Execution failed",
+            RunOutcome::Interrupted => "Execution interrupted",
+            _ => "Execution finished",
+        })
+    };
+    if let Some(label) = label {
+        let status = match s.working_seconds {
+            Some(seconds) if !s.working() || s.session.active_run().is_some() => {
+                format!("{label} · {}", elapsed(seconds))
+            }
+            None if s.session.active_run().is_some() => format!("{label} · elapsed unknown"),
+            _ => label.to_owned(),
+        };
+        bar = bar.child(caption(status));
+    }
+    if let Some(background) = s.session.background() {
+        let action = s.session.background_command();
+        bar = bar.child(
+            Button::new(&background.label)
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |s: &mut State| {
+                    if let Some(command) = &action
+                        && s.session.background_command().as_ref() == Some(command)
+                    {
+                        s.send(command.clone());
+                    }
+                })
+                .build(k),
+        );
+    }
+    bar
 }
 
 /// The title, filter and actions stay visible while the body scrolls.

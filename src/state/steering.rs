@@ -1,0 +1,55 @@
+use super::State;
+
+impl State {
+    pub(super) fn sync_input(&mut self) {
+        if self.session.draft() != self.edit.text {
+            self.session.keep_draft();
+            self.session.set_draft(&self.edit.text);
+        }
+    }
+
+    pub(crate) fn can_send_now(&self) -> bool {
+        if self.submitted.is_some()
+            || self.modal()
+            || self.closing
+            || !self.session.is_executing()
+            || !self
+                .session
+                .snapshot()
+                .is_some_and(|s| s.can_cut_to_send && s.can_interrupt)
+        {
+            return false;
+        }
+        let text = self.edit.text.trim();
+        (!text.is_empty() && !text.starts_with('/') && self.session.input_action().is_none())
+            || !self.session.images().is_empty()
+            || (text.is_empty() && self.session.handed_to_a_live_turn().is_some())
+    }
+
+    pub(crate) fn send_now(&mut self) {
+        self.sync_input();
+        if !self.can_send_now() {
+            return;
+        }
+        if self.edit.text.len() > roomkit_tui::protocol::limits::MAX_TEXT_BYTES {
+            self.error = "Message exceeds the 64 KiB limit.".into();
+            return;
+        }
+        match self.session.send_after_interruption() {
+            Ok(()) => {
+                self.error.clear();
+                self.advance_send_now();
+            }
+            Err(error) => self.error = error.to_string(),
+        }
+    }
+
+    pub(super) fn advance_send_now(&mut self) -> bool {
+        if self.modal() || self.closing {
+            return false;
+        }
+        self.client.as_ref().is_some_and(|client| {
+            roomkit_tui::send_waiting(&mut self.session, client, self.epoch.elapsed())
+        })
+    }
+}
