@@ -110,7 +110,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         && s.details
         && let Some(pane) = crate::sidebar::details(s, snap, k)
     {
-        space = if width >= 860.0 {
+        space = if width >= 1000.0 {
             row().grow(1.0).min_h(0.0).child(space).child(pane)
         } else {
             pane.w_full()

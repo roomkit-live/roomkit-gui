@@ -5,6 +5,7 @@ mod composer;
 mod dialogs;
 mod forms;
 mod history;
+mod menus;
 mod navigation;
 mod questions;
 mod removal;
@@ -15,6 +16,7 @@ mod transcript;
 mod view;
 
 pub use history::HistoryLoader;
+pub use menus::{ChoiceRole, ChoiceStyler};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
 use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
@@ -33,7 +35,7 @@ pub fn run(
     observer: SessionObserver,
     tools: ToolPresentations,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, None, None)
+    run_window(title, client, observer, tools, None, None, None)
 }
 
 /// Run a window with a searchable project history. The host lists readable
@@ -45,7 +47,7 @@ pub fn run_with_history(
     tools: ToolPresentations,
     history: HistoryLoader,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, Some(history), None)
+    run_window(title, client, observer, tools, Some(history), None, None)
 }
 
 /// Open a window with searchable history and confirmed permanent deletion.
@@ -57,7 +59,50 @@ pub fn run_with_workspace(
     history: HistoryLoader,
     remove: HistoryRemoval,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, Some(history), Some(remove))
+    Workspace::new(history, remove).run(title, client, observer, tools)
+}
+
+/// Host integrations for a desktop workspace.
+pub struct Workspace {
+    history: HistoryLoader,
+    remove: HistoryRemoval,
+    choices: Option<ChoiceStyler>,
+}
+
+impl Workspace {
+    /// Supply the catalogue and its confirmed deletion handler.
+    pub fn new(history: HistoryLoader, remove: HistoryRemoval) -> Self {
+        Self {
+            history,
+            remove,
+            choices: None,
+        }
+    }
+
+    /// Describe the presentation of host-defined menu actions.
+    pub fn with_choice_roles(mut self, roles: ChoiceStyler) -> Self {
+        self.choices = Some(roles);
+        self
+    }
+
+    /// Run the native window on the main thread.
+    pub fn run(
+        self,
+        title: &'static str,
+        client: Client,
+        observer: SessionObserver,
+        tools: ToolPresentations,
+    ) -> io::Result<()> {
+        run_window(
+            title,
+            client,
+            observer,
+            tools,
+            Some(self.history),
+            Some(self.remove),
+            self.choices,
+        )
+    }
 }
 
 fn run_window(
@@ -67,6 +112,7 @@ fn run_window(
     tools: ToolPresentations,
     history: Option<HistoryLoader>,
     remove: Option<HistoryRemoval>,
+    roles: Option<ChoiceStyler>,
 ) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
@@ -83,6 +129,7 @@ fn run_window(
         .init(move || {
             let mut state = State::connected(client, observer, tools);
             state.prepare_removal = remove;
+            state.choice_roles = roles;
             state.history = history.map(history::History::new);
             state
         })

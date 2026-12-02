@@ -34,6 +34,9 @@ pub(crate) fn current(s: &State, k: &Kit) -> Option<El> {
         ));
     }
     let picker = s.session.picker()?;
+    if let Some(menu) = crate::menus::profile_menu(s, picker, k) {
+        return Some(menu);
+    }
     let filter = TextInput::new(&s.dialogs.filter)
         .width(None)
         .label("Filter choices")
@@ -73,8 +76,16 @@ pub(crate) fn visible(s: &State, generation: u64) -> bool {
 }
 
 fn choice_button(choice: &Choice, name: &str, generation: u64, k: &Kit) -> El {
-    let (name, value) = (name.to_owned(), choice.value.clone());
+    let activate = activate(name, &choice.value, generation);
     list_row(&choice.label, &choice.description, false, k, move |s, _| {
+        activate(s)
+    })
+    .key(format!("choice-{generation}-{}", choice.value))
+}
+
+pub(crate) fn activate(name: &str, value: &str, generation: u64) -> impl Fn(&mut State) + use<> {
+    let (name, value) = (name.to_owned(), value.to_owned());
+    move |s| {
         if !visible(s, generation) {
             return;
         }
@@ -88,8 +99,7 @@ fn choice_button(choice: &Choice, name: &str, generation: u64, k: &Kit) -> El {
         if offered {
             s.send(invoke(&name, &value));
         }
-    })
-    .key(format!("choice-{generation}-{}", choice.value))
+    }
 }
 
 pub(crate) fn dismiss(name: &str, arg: Option<&str>, generation: u64, k: &Kit) -> El {

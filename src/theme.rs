@@ -1,6 +1,8 @@
 //! RoomKit's media palette and shared desktop components.
 use crate::state::State;
-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, col, el, icon, row, text};
+use rune::{
+    Color, El, Icon, Image, ImageCache, SurfaceFit, TextStyle, Tx, col, el, icon, row, text,
+};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, PaletteFocus, PaletteSeed};
 
 use std::sync::LazyLock;
@@ -145,4 +147,19 @@ pub fn primary(label: &str) -> Button {
     Button::new(label)
         .variant(ButtonVariant::Submit)
         .control_size(ControlSize::ExtraLarge)
+}
+
+pub(crate) fn tile(glyph: &'static Icon) -> El {
+    el().size(36.0, 36.0)
+        .radius(9.0)
+        .fill(*ACTIVE)
+        .center()
+        .child(icon(glyph, 19.0).color(*LIGHT).a11y_hidden())
+}
+
+pub(crate) fn section_label(value: &str) -> El {
+    text(value)
+        .font(TextStyle::new(13.0, 650.0))
+        .color(*INK)
+        .wrap()
 }

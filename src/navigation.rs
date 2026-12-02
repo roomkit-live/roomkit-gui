@@ -27,15 +27,15 @@ static COMMAND: Icon = glyph(
     "roomkit-commands",
     r#"<path d="M4 5h16v14H4zM7 9l3 3-3 3m5 0h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
-static AGENT: Icon = glyph(
+pub(crate) static AGENT: Icon = glyph(
     "roomkit-agents",
     r#"<g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4m-4 5h1m6 0h1m-7 4h6" stroke-linecap="round"/></g>"#,
 );
-static CONNECT: Icon = glyph(
+pub(crate) static CONNECT: Icon = glyph(
     "roomkit-connect",
     r#"<path d="M9 3v5m6-5v5M6 8h12v2a6 6 0 0 1-12 0zm6 8v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
-static DETAILS: Icon = glyph(
+pub(crate) static DETAILS: Icon = glyph(
     "roomkit-details",
     r#"<path d="M3 5h18v14H3zm11 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>"#,
 );
