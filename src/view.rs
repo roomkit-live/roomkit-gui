@@ -111,8 +111,11 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         conversation(s, snap, k)
     };
+    let show_details = s
+        .details
+        .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
     if !modal
-        && s.details
+        && show_details
         && let Some(pane) = crate::sidebar::details(s, snap, k)
     {
         space = if width >= 1000.0 {
@@ -140,7 +143,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     shell
-        .child(navigation::rail(s, snap, compact, k))
+        .child(navigation::rail(s, snap, compact, show_details, k))
         .child(main)
 }
 

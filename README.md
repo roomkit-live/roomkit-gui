@@ -21,7 +21,7 @@ control to the host so it can finish its work and release the conversation.
 - Commands opens a searchable catalogue of host commands. Each entry fills the composer for editing.
 - Your messages appear in boxes. Agent replies appear directly in the transcript. Reasoning appears in smaller italic text. Consecutive tool calls from the same actor and run share an activity row with the current intention and a short output preview. Expand it to inspect each call, its outcome and its styled output.
 - Permission prompts show the proposed arguments. Allow and Deny apply only to the displayed request.
-- Choice lists filter by label or description. Each row opens with a click or a keyboard activation. Forms group each field with its help and keep Save and Close visible while scrolling. Details opens a scrollable inspector with model settings, measured context usage and the host’s actionable status sections. Narrow windows use the full content area.
+- Choice lists filter by label or description. Each row opens with a click or a keyboard activation. Forms group each field with its help and keep Save and Close visible while scrolling. Details opens a scrollable inspector with model settings, measured context usage and the host’s actionable status sections. The inspector opens by default beside a started conversation in a wide window. In narrow windows, Details opens it in the full content area.
 
 The embedded SVGs and palette come from [RoomKit media](https://github.com/roomkit-live/roomkit-media). The original artwork license is in [assets/LICENSE](assets/LICENSE).
 

@@ -169,7 +169,7 @@ fn entry(
             if target == room.as_str() {
                 s.leave_dialog();
                 s.page = Page::Conversation;
-                s.details = false;
+                s.details = s.details.map(|_| false);
                 tx.focus_when_shown("composer", false);
             } else if s
                 .history

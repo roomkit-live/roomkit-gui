@@ -138,17 +138,17 @@ pub(crate) fn open_host_page(s: &mut State, room: &ConversationId, name: &str) {
     }
 }
 
-fn toggle_details(s: &mut State, _: &mut Tx) {
+fn toggle_details(s: &mut State, showing: bool) {
     if s.navigation_locked() {
         return;
     }
-    let visible = !s.modal() && s.page == Page::Conversation && s.details;
+    let visible = !s.modal() && s.page == Page::Conversation && showing;
     s.leave_dialog();
     s.page = Page::Conversation;
-    s.details = !visible;
+    s.details = Some(!visible);
 }
 
-pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
+pub fn rail(s: &State, snap: &Snapshot, compact: bool, show_details: bool, k: &Kit) -> El {
     let locked = s.navigation_locked();
     let history = crate::history::offered(s, snap);
     let mut bar = col()
@@ -194,13 +194,16 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 "Conversation",
                 &CHAT,
                 compact,
-                s.page == Page::Conversation && !s.modal() && !s.closing && !(compact && s.details),
+                s.page == Page::Conversation
+                    && !s.modal()
+                    && !s.closing
+                    && !(compact && show_details),
                 k,
                 |s, tx| {
                     if !s.navigation_locked() {
                         s.leave_dialog();
                         s.page = Page::Conversation;
-                        s.details = false;
+                        s.details = Some(false);
                         tx.focus_when_shown("composer", false);
                     }
                 },
@@ -241,9 +244,9 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 "Details",
                 &DETAILS,
                 compact,
-                s.details && s.page == Page::Conversation && !s.modal() && !s.closing,
+                show_details && s.page == Page::Conversation && !s.modal() && !s.closing,
                 k,
-                toggle_details,
+                move |s, _| toggle_details(s, show_details),
             )
             .disabled(locked || s.session.sidebar().is_none()),
         );

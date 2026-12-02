@@ -19,7 +19,7 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         .label("Close details")
         .help("Close details")
         .on_press_tx(|s: &mut State, tx| {
-            s.details = false;
+            s.details = Some(false);
             tx.focus_when_shown("composer", false);
         })
         .build(k);
@@ -193,7 +193,7 @@ fn action_row(
     let room = snap.conversation.clone();
     k.interactive(line.py(2.0).radius(4.0).child(icon(k.glyph.caret_right, 14.0).color(*LIGHT).a11y_hidden()))
         .role("button").label(label).description(description).focusable(true).on_press(move |s: &mut State| {
-            if s.modal() || !s.details || s.closing || !s.session.snapshot().is_some_and(|v| v.conversation == room) {
+            if s.modal() || s.details == Some(false) || s.closing || !s.session.snapshot().is_some_and(|v| v.conversation == room) {
                 return;
             }
             let offered = s.session.sidebar().is_some_and(|bar| bar.spec().sections.iter().any(|sec| {
