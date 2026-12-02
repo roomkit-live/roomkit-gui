@@ -70,7 +70,9 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             }));
     };
     let mut main = col().grow(1.0).min_w(0.0).h_full().child(header(snap));
-    let modal = s.modal() || s.closing || s.page != Page::Conversation;
+    let show_history = s.page == Page::History && width < 760.0 && crate::history::offered(s, snap);
+    let modal =
+        s.modal() || s.closing || show_history || matches!(s.page, Page::Commands | Page::Modes);
     let mut space = if s.closing {
         sheet(
             "Close this conversation?",
@@ -91,6 +93,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         )
     } else if let Some(card) = cards::current(s, k) {
         card
+    } else if show_history {
+        crate::history::list(s, snap, k).padding(16.0)
     } else if s.page == Page::Modes
         && let Some(mode) = &snap.mode
     {
@@ -125,7 +129,6 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                 .gap(10.0)
                 .center_y()
                 .fill(*SLATE)
-                .child(el().w(3.0).h(18.0).radius(2.0).fill(*CYAN))
                 .child(body(notice).min_w(0.0).grow(1.0)),
         );
     }
@@ -180,7 +183,7 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
             .py(18.0);
         area = area.child(
             col()
-                .key("timeline")
+                .key(format!("timeline-{}", snap.conversation.as_str()))
                 .w_full()
                 .items_center()
                 .min_h(0.0)

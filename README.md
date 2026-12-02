@@ -12,10 +12,10 @@ control to the host so it can finish its work and release the conversation.
 ## Window controls
 
 - Enter sends the draft. Shift+Enter adds a line. Paste a clipboard image to attach it.
-- The RoomKit navigation rail opens session history, agents and providers when the host offers them. It collapses to icons in a narrow window.
+- The navigation rail includes a scrollable conversation list when the host supplies a catalogue through `run_with_history`. Search by title, session ID or preview, or start a new conversation. Text drafts stay with their conversation while the window is open. In a narrow window, the Conversations button opens the list. Agents and providers are available when the host offers them.
 - The mode button shows the available interaction modes and their descriptions. Choosing one requests the change from the host.
 - Commands opens a searchable catalogue of host commands. Each entry fills the composer for editing.
-- A tool call expands to show output using the application's own presentation.
+- Your messages appear in boxes. Agent replies appear directly in the transcript. Each tool row shows its action and execution status. Expand the row to read the application's tool output.
 - Permission prompts show the proposed arguments. Allow and Deny apply only to the displayed request.
 - Choice lists filter by label or description. Each row opens with a click or a keyboard activation. Forms group each field with its help and keep Save and Close visible while scrolling. Details opens the host sidebar.
 

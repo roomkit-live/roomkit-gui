@@ -97,10 +97,30 @@ pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
     );
 }
 
+fn toggle_history(s: &mut State, tx: &mut Tx) {
+    if s.modal() || s.closing {
+        return;
+    }
+    s.page = if s.page == Page::History {
+        Page::Conversation
+    } else {
+        Page::History
+    };
+    tx.focus_when_shown(
+        if s.page == Page::History {
+            "history-search"
+        } else {
+            "composer"
+        },
+        false,
+    );
+}
+
 pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
     let locked = s.closing || s.modal();
+    let history = crate::history::offered(s, snap);
     let mut bar = col()
-        .w(if compact { 60.0 } else { 188.0 })
+        .w(if compact { 60.0 } else { 238.0 })
         .h_full()
         .px(if compact { 8.0 } else { 12.0 })
         .py(22.0)
@@ -120,23 +140,6 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
     if !compact {
         bar = bar.child(caption("Workspace").px(12.0).py(4.0));
     }
-    bar = bar.child(
-        item(
-            "Conversation",
-            &CHAT,
-            compact,
-            s.page == Page::Conversation && !locked && !(compact && s.details),
-            k,
-            |s, tx| {
-                if !s.modal() && !s.closing {
-                    s.page = Page::Conversation;
-                    s.details = false;
-                    tx.focus_when_shown("composer", false);
-                }
-            },
-        )
-        .disabled(locked),
-    );
     let host_item = |name: &'static str, label, glyph| {
         let room = snap.conversation.clone();
         let active = !s.dialogs.hidden
@@ -151,13 +154,52 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 })
             {
                 s.page = Page::Conversation;
-                s.send(invoke(name, ""));
+                if name == "new" {
+                    s.switch(invoke(name, ""));
+                } else {
+                    s.send(invoke(name, ""));
+                }
             }
         })
         .disabled(locked)
     };
     let offered = |name: &str| snap.commands.iter().any(|cmd| cmd.name == name);
-    if offered("resume") {
+    if history && offered("new") {
+        bar = bar.child(
+            host_item("new", "New conversation", &rune_kit::glyphs::PLUS).disabled(!s.can_switch()),
+        );
+    } else {
+        bar = bar.child(
+            item(
+                "Conversation",
+                &CHAT,
+                compact,
+                s.page == Page::Conversation && !locked && !(compact && s.details),
+                k,
+                |s, tx| {
+                    if !s.modal() && !s.closing {
+                        s.page = Page::Conversation;
+                        s.details = false;
+                        tx.focus_when_shown("composer", false);
+                    }
+                },
+            )
+            .disabled(locked),
+        );
+    }
+    if history && compact {
+        bar = bar.child(
+            item(
+                "Conversations",
+                &HISTORY,
+                true,
+                s.page == Page::History,
+                k,
+                toggle_history,
+            )
+            .disabled(locked),
+        );
+    } else if !history && offered("resume") {
         bar = bar.child(host_item("resume", "Session history", &HISTORY));
     }
     bar = bar.child(
@@ -189,10 +231,16 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
             .disabled(locked),
         );
     }
-    if offered("agents") || offered("providers") {
+    if history && !compact {
         bar = bar
-            .child(el().grow(1.0))
-            .child(el().w_full().h(1.0).fill(*LINE));
+            .child(el().w_full().h(1.0).fill(*LINE))
+            .child(crate::history::list(s, snap, k));
+    }
+    if offered("agents") || offered("providers") {
+        if compact || !history {
+            bar = bar.child(el().grow(1.0));
+        }
+        bar = bar.child(el().w_full().h(1.0).fill(*LINE));
         if !compact {
             bar = bar.child(caption("Configuration").px(12.0).py(5.0));
         }

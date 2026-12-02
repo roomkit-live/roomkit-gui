@@ -4,6 +4,7 @@ mod cards;
 mod composer;
 mod dialogs;
 mod forms;
+mod history;
 mod navigation;
 mod questions;
 mod sidebar;
@@ -12,6 +13,7 @@ mod theme;
 mod transcript;
 mod view;
 
+pub use history::HistoryLoader;
 use roomkit_tui::{Client, SessionObserver};
 use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
 use state::State;
@@ -29,6 +31,28 @@ pub fn run(
     observer: SessionObserver,
     tools: ToolPresentations,
 ) -> io::Result<()> {
+    run_window(title, client, observer, tools, None)
+}
+
+/// Run a window with a searchable project history. The host lists readable
+/// alternatives asynchronously; only a user selection invokes `resume`.
+pub fn run_with_history(
+    title: &'static str,
+    client: Client,
+    observer: SessionObserver,
+    tools: ToolPresentations,
+    history: HistoryLoader,
+) -> io::Result<()> {
+    run_window(title, client, observer, tools, Some(history))
+}
+
+fn run_window(
+    title: &'static str,
+    client: Client,
+    observer: SessionObserver,
+    tools: ToolPresentations,
+    history: Option<HistoryLoader>,
+) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
     let spec = AppSpec {
@@ -41,7 +65,11 @@ pub fn run(
     App::new(spec)
         .color_scheme(rune::ColorScheme::Dark)
         .args([])
-        .init(move || State::connected(client, observer, tools))
+        .init(move || {
+            let mut state = State::connected(client, observer, tools);
+            state.history = history.map(history::History::new);
+            state
+        })
         .on_close_request(|s, _: &mut Tx| {
             if s.confirm_close() {
                 CloseResponse::Defer

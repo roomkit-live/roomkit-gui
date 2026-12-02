@@ -1,8 +1,9 @@
 use crate::dialogs::Dialogs;
-use roomkit_tui::protocol::{Command, Event, PermissionId, RequestId};
+use roomkit_tui::protocol::{Command, ConversationId, Event, PermissionId, RequestId};
 use roomkit_tui::{APPROVAL_ARMING_DELAY, Client, Limits, Session, SessionObserver};
 use rune::{TextEdit, Tx};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,7 @@ use std::time::{Duration, Instant};
 pub(crate) enum Page {
     Conversation,
     Commands,
+    History,
     Modes,
 }
 
@@ -20,11 +22,14 @@ pub(crate) struct State {
     pub brand: Option<crate::theme::Brand>,
     pub tools: crate::ToolPresentations,
     pub edit: TextEdit,
+    drafts: BTreeMap<ConversationId, String>,
     pub error: String,
     pub dialogs: Dialogs,
     pub closing: bool,
     pub page: Page,
     pub command_filter: TextEdit,
+    pub history: Option<crate::history::History>,
+    pub history_filter: TextEdit,
     pub details: bool,
     pub visible_items: usize,
     submitted: Option<(RequestId, String)>,
@@ -44,6 +49,7 @@ impl Default for State {
             tools: Default::default(),
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
+            drafts: BTreeMap::new(),
             error: String::new(),
             dialogs: Dialogs {
                 stale: TextEdit::default().secure(),
@@ -52,6 +58,8 @@ impl Default for State {
             closing: false,
             page: Page::Conversation,
             command_filter: TextEdit::default(),
+            history: None,
+            history_filter: TextEdit::default(),
             details: false,
             visible_items: 64,
             submitted: None,
@@ -78,7 +86,8 @@ impl State {
     }
 
     pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
-        let composing = self.session.snapshot().is_some() && !self.modal();
+        let room_before = self.session.snapshot().map(|s| s.conversation.clone());
+        let had_modal = self.modal();
         let mut changed = false;
         let mut delay = Duration::from_millis(40);
         for _ in 0..128 {
@@ -98,7 +107,18 @@ impl State {
                 }
             }
         }
-        if !composing && self.session.snapshot().is_some() && !self.modal() {
+        if let Some(history) = &mut self.history {
+            let room = self
+                .session
+                .snapshot()
+                .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"))
+                .map(|snap| &snap.conversation);
+            changed |= history.poll(room);
+        }
+        if let Some(snap) = self.session.snapshot()
+            && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
+            && !self.modal()
+        {
             tx.focus_when_shown("composer", false);
         }
         tx.wake_after(delay);
@@ -110,6 +130,15 @@ impl State {
     }
 
     pub fn apply(&mut self, event: Event) {
+        if let Event::Reply {
+            request,
+            error: Some(_),
+        } = &event
+            && let Some(history) = &mut self.history
+            && history.switching == Some(*request)
+        {
+            history.switching = None;
+        }
         let clear_draft = match &event {
             Event::Reply { request, error }
                 if self.submitted.as_ref().is_some_and(|(id, _)| id == request) =>
@@ -125,7 +154,9 @@ impl State {
         {
             // A fresh attachment supersedes all outstanding connection-local requests.
             self.submitted = None;
-            self.session.set_draft(&self.edit.text);
+            if let Some(history) = &mut self.history {
+                history.switching = None;
+            }
         }
         let before = self.session.snapshot().map(|s| s.conversation.clone());
         let form = self.dialogs.before(&event, &self.session);
@@ -134,13 +165,10 @@ impl State {
             self.edit = TextEdit::default();
             self.session.set_draft("");
         }
-        if self.session.snapshot().map(|s| &s.conversation) != before.as_ref() {
-            self.edit = TextEdit::new(self.session.draft());
-            self.submitted = None;
-            self.error.clear();
-            self.page = Page::Conversation;
-            self.visible_items = 64;
-            self.permission = None;
+        if let Some(room) = self.session.snapshot().map(|s| &s.conversation)
+            && Some(room) != before.as_ref()
+        {
+            self.change_conversation(before, room.clone());
         }
         self.dialogs.after(&self.session, form);
         let current = self.session.permissions().first().map(|p| p.id.clone());
@@ -149,6 +177,24 @@ impl State {
             self.armed = false;
             self.shown.set(None);
         }
+    }
+
+    fn change_conversation(&mut self, previous: Option<ConversationId>, room: ConversationId) {
+        if let Some(previous) = previous
+            && !self.edit.text.is_empty()
+        {
+            self.drafts
+                .insert(previous, std::mem::take(&mut self.edit.text));
+        }
+        let draft = self.drafts.remove(&room).unwrap_or_default();
+        self.edit = TextEdit::new(&draft);
+        self.session.set_draft(draft);
+        self.history_filter = TextEdit::default();
+        self.submitted = None;
+        self.error.clear();
+        self.page = Page::Conversation;
+        self.visible_items = 64;
+        self.permission = None;
     }
 
     pub fn approve_ready(&self, id: &PermissionId) -> bool {
@@ -170,6 +216,22 @@ impl State {
         self.error.clear();
         self.session.sent(&request);
         Some(request.id)
+    }
+
+    pub fn can_switch(&self) -> bool {
+        !self.modal()
+            && !self.closing
+            && !self.session.is_executing()
+            && self.history.as_ref().is_some_and(|h| h.switching.is_none())
+    }
+
+    pub fn switch(&mut self, command: Command) {
+        if self.can_switch() {
+            let request = self.send(command);
+            if let Some(history) = &mut self.history {
+                history.switching = request;
+            }
+        }
     }
 
     pub fn submit(&mut self) {
@@ -221,6 +283,21 @@ mod tests {
             .push(CommandSpec::new("edit", "Edit connection"));
         s.apply(Event::Snapshot(snap));
         (s, host)
+    }
+
+    #[test]
+    fn switching_restores_only_the_draft_for_the_attached_conversation() {
+        let (mut s, _host) = fixture();
+        s.edit = TextEdit::new("Original draft");
+        let attach =
+            |id: &str| Event::Snapshot(Snapshot::new(id, "Project", Actor::new("agent", "Agent")));
+        s.apply(attach("other"));
+        assert!(s.edit.text.is_empty());
+        s.edit = TextEdit::new("Another draft");
+        s.apply(attach("room"));
+        assert_eq!(s.edit.text, "Original draft");
+        s.apply(attach("other"));
+        assert_eq!(s.session.draft(), "Another draft");
     }
 
     #[test]
