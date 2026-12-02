@@ -1,0 +1,275 @@
+//! The navigation rail keeps the same actions and accessible names at both widths.
+use crate::{
+    state::{Page, State},
+    theme::*,
+    view::invoke,
+};
+use roomkit_tui::protocol::{ConversationId, Snapshot};
+use rune::{El, Icon, TextEdit, TextStyle, Tx, col, el, icon, row, text};
+use rune_kit::Kit;
+
+const fn glyph(name: &'static str, body: &'static str) -> Icon {
+    Icon {
+        name,
+        view: 24.0,
+        body,
+    }
+}
+static CHAT: Icon = glyph(
+    "roomkit-chat",
+    r#"<path d="M4 4.5h16v12H9l-5 4zM8 9h8M8 12h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>"#,
+);
+static HISTORY: Icon = glyph(
+    "roomkit-history",
+    r#"<path d="M4 10a8 8 0 1 1 1 7M3 5v5h5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub(crate) static COMMAND: Icon = glyph(
+    "roomkit-commands",
+    r#"<path d="M4 5h16v14H4zM7 9l3 3-3 3m5 0h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub(crate) static AGENT: Icon = glyph(
+    "roomkit-agents",
+    r#"<g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4m-4 5h1m6 0h1m-7 4h6" stroke-linecap="round"/></g>"#,
+);
+pub(crate) static CONNECT: Icon = glyph(
+    "roomkit-connect",
+    r#"<path d="M9 3v5m6-5v5M6 8h12v2a6 6 0 0 1-12 0zm6 8v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
+pub(crate) static DETAILS: Icon = glyph(
+    "roomkit-details",
+    r#"<path d="M3 5h18v14H3zm11 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>"#,
+);
+
+fn item(
+    label: &str,
+    glyph: &'static Icon,
+    compact: bool,
+    active: bool,
+    k: &Kit,
+    action: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    let ink = if active { *LIGHT } else { *MUTED };
+    let mut line = row()
+        .w_full()
+        .h(40.0)
+        .center_y()
+        .gap(10.0)
+        .radius(8.0)
+        .child(icon(glyph, 19.0).color(ink).a11y_hidden());
+    if active {
+        line = line.fill(*ACTIVE);
+    }
+    line = if compact {
+        line.center()
+    } else {
+        line.px(12.0).child(
+            text(label)
+                .font(TextStyle::new(14.0, 550.0))
+                .color(if active { *INK } else { *MUTED })
+                .a11y_hidden(),
+        )
+    };
+    k.interactive(line)
+        .role("button")
+        .label(label)
+        .help(label)
+        .focusable(true)
+        .on_press_tx(action)
+}
+
+pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
+    if s.navigation_locked() {
+        return;
+    }
+    s.leave_dialog();
+    s.page = if s.page == Page::Commands {
+        Page::Conversation
+    } else {
+        Page::Commands
+    };
+    s.command_filter = TextEdit::default();
+    tx.focus_when_shown(
+        if s.page == Page::Commands {
+            "command-filter"
+        } else {
+            "composer"
+        },
+        false,
+    );
+}
+
+fn toggle_history(s: &mut State, tx: &mut Tx) {
+    if s.navigation_locked() {
+        return;
+    }
+    s.leave_dialog();
+    s.page = if s.page == Page::History {
+        Page::Conversation
+    } else {
+        Page::History
+    };
+    tx.focus_when_shown(
+        if s.page == Page::History {
+            "history-search"
+        } else {
+            "composer"
+        },
+        false,
+    );
+}
+
+pub(crate) fn rail_width(compact: bool) -> f32 {
+    if compact { 60.0 } else { 238.0 }
+}
+
+pub(crate) fn open_host_page(s: &mut State, room: &ConversationId, name: &str) {
+    if s.navigation_locked()
+        || !s.session.snapshot().is_some_and(|snap| {
+            &snap.conversation == room && snap.commands.iter().any(|cmd| cmd.name == name)
+        })
+    {
+        return;
+    }
+    if name == "new" {
+        s.switch(invoke(name, ""));
+    } else if s.send(invoke(name, "")).is_some() {
+        // The host replaces the previous catalogue when the next view is ready.
+        s.page = Page::Conversation;
+    }
+}
+
+fn toggle_details(s: &mut State, showing: bool) {
+    if s.navigation_locked() {
+        return;
+    }
+    let visible = !s.modal() && s.page == Page::Conversation && showing;
+    s.leave_dialog();
+    s.page = Page::Conversation;
+    s.details = Some(!visible);
+}
+
+pub fn rail(s: &State, snap: &Snapshot, compact: bool, show_details: bool, k: &Kit) -> El {
+    let locked = s.navigation_locked();
+    let history = crate::history::offered(s, snap);
+    let mut bar = col()
+        .w(rail_width(compact))
+        .h_full()
+        .px(if compact { 8.0 } else { 12.0 })
+        .py(22.0)
+        .gap(5.0)
+        .fill(*RAIL)
+        .border_sides([0.0, 1.0, 0.0, 0.0], *LINE);
+    if let Some(brand) = &s.brand {
+        bar = bar.child(
+            row()
+                .center_y()
+                .px(if compact { 6.0 } else { 10.0 })
+                .h(40.0)
+                .child(brand.image(compact, if compact { 32.0 } else { 124.0 })),
+        );
+    }
+    bar = bar.child(el().h(20.0));
+    if !compact {
+        bar = bar.child(caption("Workspace").px(12.0).py(4.0));
+    }
+    let host_item = |name: &'static str, label, glyph| {
+        let room = snap.conversation.clone();
+        let active = !s.dialogs.hidden
+            && (s.session.picker().is_some_and(|p| p.command() == name)
+                || s.session.form().is_some_and(|f| f.spec().command == name)
+                || s.session.panel().is_some_and(|p| p.spec().command == name));
+        item(label, glyph, compact, active, k, move |s, _| {
+            open_host_page(s, &room, name);
+        })
+        .disabled(locked)
+    };
+    let offered = |name: &str| snap.commands.iter().any(|cmd| cmd.name == name);
+    if history && offered("new") {
+        bar = bar.child(
+            host_item("new", "New conversation", &rune_kit::glyphs::PLUS).disabled(!s.can_switch()),
+        );
+    } else {
+        bar = bar.child(
+            item(
+                "Conversation",
+                &CHAT,
+                compact,
+                s.page == Page::Conversation
+                    && !s.modal()
+                    && !s.closing
+                    && !(compact && show_details),
+                k,
+                |s, tx| {
+                    if !s.navigation_locked() {
+                        s.leave_dialog();
+                        s.page = Page::Conversation;
+                        s.details = Some(false);
+                        tx.focus_when_shown("composer", false);
+                    }
+                },
+            )
+            .disabled(locked),
+        );
+    }
+    if history && compact {
+        bar = bar.child(
+            item(
+                "Conversations",
+                &HISTORY,
+                true,
+                s.page == Page::History,
+                k,
+                toggle_history,
+            )
+            .disabled(locked),
+        );
+    } else if !history && offered("resume") {
+        bar = bar.child(host_item("resume", "Session history", &HISTORY));
+    }
+    bar = bar.child(
+        item(
+            "Commands",
+            &COMMAND,
+            compact,
+            s.page == Page::Commands,
+            k,
+            toggle_commands,
+        )
+        .disabled(locked),
+    );
+    // A replacement snapshot can precede its details update by one frame.
+    if s.session.sidebar().is_some() || history {
+        bar = bar.child(
+            item(
+                "Details",
+                &DETAILS,
+                compact,
+                show_details && s.page == Page::Conversation && !s.modal() && !s.closing,
+                k,
+                move |s, _| toggle_details(s, show_details),
+            )
+            .disabled(locked || s.session.sidebar().is_none()),
+        );
+    }
+    if history && !compact {
+        bar = bar
+            .child(el().w_full().h(1.0).fill(*LINE))
+            .child(crate::history::list(s, snap, k));
+    }
+    if offered("agents") || offered("providers") {
+        if compact || !history {
+            bar = bar.child(el().grow(1.0));
+        }
+        bar = bar.child(el().w_full().h(1.0).fill(*LINE));
+        if !compact {
+            bar = bar.child(caption("Configuration").px(12.0).py(5.0));
+        }
+        if offered("agents") {
+            bar = bar.child(host_item("agents", "Agents", &AGENT));
+        }
+        if offered("providers") {
+            bar = bar.child(host_item("providers", "Providers", &CONNECT));
+        }
+    }
+    bar
+}

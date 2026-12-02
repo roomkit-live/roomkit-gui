@@ -1,11 +1,12 @@
 use crate::state::State;
-use crate::view::{body, button, heading};
+use crate::theme::list_row;
+use crate::view::{body, button, sheet};
 use roomkit_tui::protocol::{Command, Question, QuestionAnswer};
 use rune::{El, col, row};
 use rune_kit::{Kit, TextInput};
 
 pub(crate) fn question(s: &State, q: &Question, k: &Kit) -> El {
-    let mut card = col().child(heading("Question from the agent"));
+    let mut card = col().gap(10.0);
     for (i, item) in q.items.iter().enumerate() {
         card = card.child(body(&item.text));
         let Some((selected, other)) = s.dialogs.answers.get(i) else {
@@ -13,15 +14,13 @@ pub(crate) fn question(s: &State, q: &Question, k: &Kit) -> El {
         };
         for (j, option) in item.options.iter().enumerate() {
             let id = q.id.clone();
-            let label = if selected.contains(&j) {
-                format!("✓ {}", option.label)
-            } else {
-                option.label.clone()
-            };
             let multi = item.multi_select;
-            card = card.child(button(
-                label,
-                move |s| {
+            card = card.child(list_row(
+                &option.label,
+                &option.description,
+                selected.contains(&j),
+                k,
+                move |s, _| {
                     if !s.session.question().is_some_and(|c| *c.id() == id) {
                         return;
                     }
@@ -34,15 +33,12 @@ pub(crate) fn question(s: &State, q: &Question, k: &Kit) -> El {
                         choices.insert(j);
                     }
                 },
-                k,
             ));
-            if !option.description.is_empty() {
-                card = card.child(body(&option.description));
-            }
         }
         let id = q.id.clone();
         card = card.child(
             TextInput::new(other)
+                .width(None)
                 .label("Your answer")
                 .placeholder("Your own words")
                 .on_edit(move |s: &mut State| {
@@ -112,5 +108,5 @@ pub(crate) fn question(s: &State, q: &Question, k: &Kit) -> El {
             .disabled(s.dialogs.waiting_question.is_some()),
         );
     }
-    card.child(actions)
+    sheet("Question from the agent", None, card, actions)
 }

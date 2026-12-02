@@ -1,0 +1,230 @@
+//! Project-owned history with a read-only catalogue and host-confirmed navigation.
+mod list;
+pub(crate) use list::{list, offered};
+
+use roomkit_tui::protocol::{Choice, ConversationId, RequestId, Snapshot};
+use std::{
+    collections::HashMap,
+    sync::mpsc::{Receiver, TryRecvError},
+};
+
+type Response = Receiver<Result<Vec<Choice>, String>>;
+
+/// Nonblocking project catalogue read. The argument is the current conversation ID.
+/// Entries are in display order, and their opaque values are the host's resume arguments.
+pub type HistoryLoader = Box<dyn Fn(&str) -> Response + Send>;
+
+pub(crate) struct History {
+    load: HistoryLoader,
+    room: Option<ConversationId>,
+    pending: Option<(ConversationId, Response)>,
+    entries: Vec<Choice>,
+    error: Option<String>,
+    title: String,
+    pub switching: Option<RequestId>,
+}
+
+impl History {
+    pub fn new(load: HistoryLoader) -> Self {
+        Self {
+            load,
+            room: None,
+            pending: None,
+            entries: Vec::new(),
+            error: None,
+            title: String::new(),
+            switching: None,
+        }
+    }
+
+    pub fn poll(&mut self, snapshot: Option<&Snapshot>) -> bool {
+        let room = snapshot.map(|snap| &snap.conversation);
+        let mut changed = false;
+        let moved = self.room.as_ref() != room;
+        if moved {
+            self.room = room.cloned();
+            if room.is_none() {
+                self.entries.clear();
+            }
+            self.title.clear();
+            self.error = None;
+            self.switching = None;
+            self.refresh();
+        }
+        if let Some(snap) = snapshot
+            && (moved || self.title != snap.title)
+        {
+            let id = snap.conversation.as_str();
+            let name = snap
+                .title
+                .split_once(" · ")
+                .map_or(snap.title.as_str(), |(name, _)| name);
+            if let Some(entry) = self.entries.iter_mut().find(|c| c.value == id) {
+                if !moved {
+                    entry.label = name.to_owned();
+                }
+            } else {
+                self.entries
+                    .insert(0, Choice::new(id, name).with_description(id));
+            }
+            self.title.clone_from(&snap.title);
+            changed = true;
+        }
+        let Some((requested, rx)) = &self.pending else {
+            return moved || changed;
+        };
+        let result = match rx.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => return moved || changed,
+            Err(TryRecvError::Disconnected) => Err("Conversation history is unavailable.".into()),
+        };
+        let stale = self.room.as_ref() != Some(requested);
+        self.pending = None;
+        if stale {
+            self.refresh();
+        } else {
+            match result {
+                Ok(entries) => self.merge(entries),
+                Err(error) => {
+                    self.error = Some(error);
+                }
+            }
+        }
+        true
+    }
+
+    // Selecting a row must keep its position and all visible neighbours. Only new
+    // conversations enter the list in the host's order, and missing ones leave it.
+    fn merge(&mut self, incoming: Vec<Choice>) {
+        let mut known: HashMap<_, _> = incoming.iter().map(|c| (c.value.as_str(), c)).collect();
+        let current = self.room.as_ref().map(ConversationId::as_str);
+        self.entries.retain_mut(|entry| {
+            if let Some(updated) = known.remove(entry.value.as_str()) {
+                entry.clone_from(updated);
+                true
+            } else {
+                Some(entry.value.as_str()) == current
+            }
+        });
+        self.entries.extend(
+            incoming
+                .iter()
+                .filter(|c| known.contains_key(c.value.as_str()))
+                .cloned(),
+        );
+    }
+
+    pub fn contains(&self, id: &str) -> bool {
+        self.entries.iter().any(|c| c.value == id)
+    }
+
+    pub fn removed(&mut self, id: &str) {
+        self.entries.retain(|c| c.value != id);
+        self.pending = None;
+        self.refresh();
+    }
+
+    fn refresh(&mut self) {
+        if self.pending.is_none()
+            && let Some(room) = &self.room
+        {
+            self.error = None;
+            self.pending = Some((room.clone(), (self.load)(room.as_str())));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn selection_keeps_rows_visible_in_order_during_and_after_a_refresh() {
+        let (queries, loads) = mpsc::channel();
+        let mut history = History::new(Box::new(move |_| {
+            let (tx, rx) = mpsc::channel();
+            queries.send(tx).unwrap();
+            rx
+        }));
+        let snap =
+            |id: &str| Snapshot::new(id, id, roomkit_tui::protocol::Actor::new("code", "Code"));
+        let row = |id: &str| Choice::new(id, id);
+        let ids = |history: &History| {
+            history
+                .entries
+                .iter()
+                .map(|c| c.value.clone())
+                .collect::<Vec<_>>()
+        };
+        history.poll(Some(&snap("a")));
+        loads
+            .recv()
+            .unwrap()
+            .send(Ok(vec![row("b"), row("c")]))
+            .unwrap();
+        history.poll(Some(&snap("a")));
+        let initial = ids(&history);
+        history.poll(Some(&snap("c")));
+        assert_eq!(ids(&history), initial);
+        loads
+            .recv()
+            .unwrap()
+            .send(Ok(vec![row("b"), row("a")]))
+            .unwrap();
+        history.poll(Some(&snap("c")));
+        assert_eq!(ids(&history), initial);
+        history.refresh();
+        loads
+            .recv()
+            .unwrap()
+            .send(Err("Store busy".into()))
+            .unwrap();
+        history.poll(Some(&snap("c")));
+        assert_eq!(ids(&history), initial);
+    }
+
+    #[test]
+    fn a_stale_catalogue_is_discarded_and_a_failed_read_can_be_retried() {
+        let (requests, calls) = mpsc::channel();
+        let mut history = History::new(Box::new(move |room| {
+            let (tx, rx) = mpsc::channel();
+            requests.send((room.to_owned(), tx)).unwrap();
+            rx
+        }));
+        let snap =
+            |id: &str| Snapshot::new(id, id, roomkit_tui::protocol::Actor::new("agent", "Agent"));
+        let first = snap("first");
+        let second = snap("second");
+        assert!(history.poll(Some(&first)));
+        let (room, stale) = calls.try_recv().unwrap();
+        assert_eq!(room, "first");
+        assert!(history.poll(Some(&second)));
+        assert!(calls.try_recv().is_err());
+        stale
+            .send(Ok(vec![Choice::new("stale", "Old result")]))
+            .unwrap();
+        assert!(history.poll(Some(&second)));
+        assert!(history.entries.iter().all(|entry| entry.value != "stale"));
+        let (room, failed) = calls.try_recv().unwrap();
+        assert_eq!(room, "second");
+        drop(failed);
+        assert!(history.poll(Some(&second)));
+        assert!(history.error.is_some());
+        history.refresh();
+        let (_, retry) = calls.try_recv().unwrap();
+        retry
+            .send(Ok(vec![Choice::new("first", "First chat")]))
+            .unwrap();
+        assert!(history.poll(Some(&second)));
+        assert!(history.error.is_none());
+        assert_eq!(
+            history
+                .entries
+                .iter()
+                .map(|c| c.value.as_str())
+                .collect::<Vec<_>>(),
+            ["second", "first"]
+        );
+    }
+}

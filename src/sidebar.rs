@@ -1,91 +1,205 @@
-use crate::state::State;
-use crate::view::{body, button, heading, invoke};
-use roomkit_tui::protocol::{SidebarAction, SidebarContent, Snapshot};
-use rune::{El, ScrollSpec, col, tok};
-use rune_kit::Kit;
+mod context;
+
+use crate::{
+    navigation::{AGENT, DETAILS},
+    state::State,
+    theme::*,
+    view::{heading, invoke},
+};
+use roomkit_tui::protocol::{
+    SidebarAction, SidebarContent, SidebarEntry, SidebarSection, SidebarTone, Snapshot,
+};
+use rune::{Color, El, ScrollSpec, TextStyle, col, icon, row, text};
+use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
     let sidebar = s.session.sidebar()?.spec();
-    let mut pane = col()
-        .key("details")
-        .w(245.0)
-        .h_full()
-        .padding(14.0)
-        .gap(10.0)
-        .fill(tok::theme(false).card)
-        .child(heading(&sidebar.title));
+    let close = IconButton::new(k.glyph.close)
+        .variant(IconButtonVariant::GhostMuted)
+        .label("Close details")
+        .help("Close details")
+        .on_press_tx(|s: &mut State, tx| {
+            s.details = Some(false);
+            tx.focus_when_shown("composer", false);
+        })
+        .build(k);
+    let header = row()
+        .w_full()
+        .center_y()
+        .px(16.0)
+        .py(12.0)
+        .gap(9.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
+        .child(icon(&DETAILS, 18.0).color(*LIGHT).a11y_hidden())
+        .child(
+            heading(&sidebar.title)
+                .font(TextStyle::new(18.0, 650.0))
+                .min_w(0.0)
+                .grow(1.0),
+        )
+        .child(close);
+    let mut body = col().w_full().max_w(680.0).padding(12.0).gap(10.0);
     for section in &sidebar.sections {
-        pane = pane.child(label(&section.title, section.action.as_ref(), snap, k));
-        match &section.content {
-            SidebarContent::Agent => {
-                pane = pane.child(body(s.session.actor_name(&snap.selected_agent)));
-                if let Some(model) = &snap.model {
-                    pane = pane.child(body(&model.model));
-                }
-            }
-            SidebarContent::Context => {
-                if let Some(ctx) = s.session.context() {
-                    let usage = ctx.capacity.map_or_else(
-                        || format!("{} tokens", ctx.tokens),
-                        |capacity| format!("{} / {capacity} tokens", ctx.tokens),
-                    );
-                    pane = pane.child(body(usage));
-                }
-                if let Some(cost) = s.session.total_cost() {
-                    pane = pane.child(body(format!(
-                        "{}.{:04} {}",
-                        cost.micros / 1_000_000,
-                        (cost.micros % 1_000_000) / 100,
-                        cost.currency
-                    )));
-                }
-            }
-            SidebarContent::Entries { entries } => {
-                for entry in entries {
-                    pane = pane.child(label(&entry.label, entry.action.as_ref(), snap, k));
-                    if !entry.detail.is_empty() {
-                        pane = pane.child(body(&entry.detail));
-                    }
-                }
-            }
-            SidebarContent::ContextBreakdown { parts, .. }
-            | SidebarContent::Meter {
-                segments: parts, ..
-            } => {
-                for part in parts {
-                    pane = pane.child(body(format!("{}  {}", part.label, part.value)));
-                }
-            }
-            _ => {}
+        if let Some(card) = section_view(s, snap, section, k) {
+            body = body.child(card);
         }
     }
-    Some(pane.scroll(ScrollSpec {
-        stick_bottom: false,
-    }))
+    let scroll = col()
+        .key(format!("details-scroll-{}", snap.conversation.as_str()))
+        .w_full()
+        .min_h(0.0)
+        .grow(1.0)
+        .items_center()
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(body);
+    Some(
+        col()
+            .key("details")
+            .w(312.0)
+            .h_full()
+            .min_h(0.0)
+            .fill(*RAIL)
+            .border_sides([0.0, 0.0, 0.0, 1.0], *LINE)
+            .child(header)
+            .child(scroll),
+    )
 }
 
-fn label(value: &str, action: Option<&SidebarAction>, snap: &Snapshot, k: &Kit) -> El {
-    let Some(action) = action.cloned() else {
-        return body(value);
+fn section_view(s: &State, snap: &Snapshot, section: &SidebarSection, k: &Kit) -> Option<El> {
+    let mut card = col().w_full().min_w(0.0).gap(8.0).padding(12.0).radius(9.0);
+    if matches!(
+        section.content,
+        SidebarContent::Agent
+            | SidebarContent::Context
+            | SidebarContent::ContextBreakdown { .. }
+            | SidebarContent::Meter { .. }
+    ) {
+        card = card.fill(*SLATE);
+    } else {
+        card = card.border(1.0, *LINE);
+    }
+    let title = row()
+        .w_full()
+        .center_y()
+        .child(section_label(&section.title).min_w(0.0).grow(1.0));
+    card = card.child(action_row(
+        title,
+        &section.title,
+        "",
+        section.action.as_ref(),
+        snap,
+        k,
+    ));
+    match &section.content {
+        SidebarContent::Agent => card = card.child(agent(s, snap)),
+        SidebarContent::Context => card = card.child(context::usage(s, &[], None, k)),
+        SidebarContent::ContextBreakdown { parts, remainder } => {
+            card = card.child(context::usage(s, parts, Some(remainder), k))
+        }
+        SidebarContent::Meter { segments, capacity } => {
+            card = card.child(context::meter(segments, *capacity, k))
+        }
+        SidebarContent::Entries { entries } => {
+            for entry in entries {
+                card = card.child(entry_view(entry, snap, k));
+            }
+        }
+        _ => return None,
+    }
+    Some(card)
+}
+
+fn agent(s: &State, snap: &Snapshot) -> El {
+    let mut card = col().w_full().gap(8.0).child(
+        row()
+            .w_full()
+            .gap(9.0)
+            .center_y()
+            .child(tile(&AGENT))
+            .child(
+                text(s.session.actor_name(&snap.selected_agent))
+                    .color(*INK)
+                    .font(TextStyle::new(17.0, 650.0))
+                    .min_w(0.0)
+                    .grow(1.0)
+                    .wrap_anywhere(),
+            ),
+    );
+    if let Some(model) = &snap.model {
+        card = card.child(metric("Model", model.label(), *INK));
+        if let Some(effort) = &model.effort {
+            card = card.child(metric("Effort", effort, *INK));
+        }
+    }
+    card
+}
+
+fn metric(label: &str, value: &str, ink: Color) -> El {
+    row()
+        .w_full()
+        .gap(8.0)
+        .justify_between()
+        .child(caption(label))
+        .child(
+            text(value)
+                .min_w(0.0)
+                .wrap_anywhere()
+                .color(ink)
+                .font(TextStyle::new(12.0, 550.0)),
+        )
+}
+
+fn entry_view(e: &SidebarEntry, snap: &Snapshot, k: &Kit) -> El {
+    let ink = match e.tone {
+        SidebarTone::Muted => *MUTED,
+        SidebarTone::Accent => *LIGHT,
+        SidebarTone::Success => k.c.success.fg,
+        SidebarTone::Warning => k.c.warning.fg,
+        SidebarTone::Error => k.c.danger.fg,
+        _ => *INK,
     };
-    let room = snap.conversation.clone();
-    button(
-        value,
-        move |s| {
-            if s.modal() || !s.session.snapshot().is_some_and(|v| v.conversation == room) {
-                return;
-            }
-            let Some(spec) = s.session.sidebar().map(|bar| bar.spec()) else {
-                return;
-            };
-            let current = spec.sections.iter().any(|section| {
-            section.action.as_ref() == Some(&action)
-                || matches!(&section.content, SidebarContent::Entries { entries } if entries.iter().any(|e| e.action.as_ref() == Some(&action)))
-        });
-            if current {
-                s.send(invoke(&action.command, &action.arguments));
-            }
-        },
+    let mut copy = col().grow(1.0).min_w(0.0).gap(2.0).child(
+        text(&e.label)
+            .wrap_anywhere()
+            .font(TextStyle::new(13.0, 500.0))
+            .color(ink),
+    );
+    if !e.detail.is_empty() {
+        copy = copy.child(caption(&e.detail).wrap_anywhere());
+    }
+    action_row(
+        row().w_full().gap(6.0).center_y().child(copy),
+        &e.label,
+        &e.detail,
+        e.action.as_ref(),
+        snap,
         k,
     )
+}
+
+fn action_row(
+    line: El,
+    label: &str,
+    description: &str,
+    action: Option<&SidebarAction>,
+    snap: &Snapshot,
+    k: &Kit,
+) -> El {
+    let Some(action) = action.cloned() else {
+        return line;
+    };
+    let room = snap.conversation.clone();
+    k.interactive(line.py(2.0).radius(4.0).child(icon(k.glyph.caret_right, 14.0).color(*LIGHT).a11y_hidden()))
+        .role("button").label(label).description(description).focusable(true).on_press(move |s: &mut State| {
+            if s.modal() || s.details == Some(false) || s.closing || !s.session.snapshot().is_some_and(|v| v.conversation == room) {
+                return;
+            }
+            let offered = s.session.sidebar().is_some_and(|bar| bar.spec().sections.iter().any(|sec| {
+                sec.action.as_ref() == Some(&action) || matches!(&sec.content,
+                    SidebarContent::Entries { entries } if entries.iter().any(|e| e.action.as_ref() == Some(&action)))
+            }));
+            if offered { s.send(invoke(&action.command, &action.arguments)); }
+        })
 }

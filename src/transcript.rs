@@ -1,14 +1,15 @@
+mod activity;
+mod output;
+
 use crate::state::State;
-use crate::view::{body, button, heading, markdown};
-use roomkit_tui::protocol::{Item, Snapshot};
-use rune::{El, col, text, tok};
+use crate::theme::*;
+use crate::view::{body, button, markdown};
+use roomkit_tui::protocol::{Decision, Item, Message, Snapshot};
+use rune::{El, Span, TextStyle, col, el, rich, row, text};
 use rune_kit::Kit;
 
 pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut list = col();
-    if snap.items.is_empty() {
-        return list.child(heading("Start a conversation"));
-    }
     let first = snap.items.len().saturating_sub(s.visible_items);
     if first > 0 {
         list = list.child(button(
@@ -17,81 +18,68 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
             k,
         ));
     }
-    for item in &snap.items[first..] {
-        let (label, content, key) = match item {
+    let mut items = snap.items[first..].iter().peekable();
+    while let Some(item) = items.next() {
+        let entry = match item {
             Item::Message(m) if !m.text.trim().is_empty() => {
-                let local = snap.local_actor.as_ref() == Some(&m.actor);
-                (
-                    s.session.actor_name(&m.actor).to_owned(),
-                    if local {
-                        body(&m.text)
-                    } else {
-                        markdown(&m.text, k)
-                    },
-                    format!("msg-{}-{}", m.actor.as_str(), m.id.as_str()),
-                )
+                message(s, snap, m, k).key(format!("msg-{}-{}", m.actor.as_str(), m.id.as_str()))
             }
             Item::Tool { actor, run, call } => {
-                let (actor, run, id) = (actor.clone(), run.clone(), call.id.clone());
-                let expanded = s.session.tool_expanded(&actor, &run, &id);
-                let key = format!("tool-{}-{}-{}", actor.as_str(), run.as_str(), id.as_str());
-                let mut entry = col().gap(6.0).child(button(
-                    format!("{} · {:?}", call.name, call.state),
-                    move |s| s.session.toggle_tool_details(&actor, &run, &id),
-                    k,
-                ));
-                if let Some(intent) = &call.intent {
-                    entry = entry.child(body(intent));
-                }
-                if let Some(tool) = s.tools.get(call.name.as_str()) {
-                    let lines = tool.render_styled(call, expanded);
-                    let detail = lines
-                        .into_iter()
-                        .take(if expanded { 128 } else { 3 })
-                        .map(|line| line.into_iter().map(|span| span.text).collect::<String>())
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    if !detail.is_empty() {
-                        entry = entry.child(body(detail));
-                    }
-                } else if expanded {
-                    entry = entry.child(body(call.arguments.to_string()));
-                    if !call.text.is_empty() {
-                        entry = entry.child(body(&call.text));
-                    }
-                    if let Some(data) = &call.data {
-                        entry = entry.child(body(format!("{data:#}")));
-                    }
-                }
-                ("Tool".into(), entry, key)
+                activity::Group::collect(actor, run, call, &mut items).view(s, snap, k)
             }
-            Item::Thinking(t) if !t.text.is_empty() => (
-                "Reasoning".into(),
-                body(&t.text),
-                format!("thinking-{}-{}", t.run.as_str(), t.id.as_str()),
-            ),
-            Item::Approval(a) => (
-                format!("Permission · {:?}", a.decision),
-                body(&a.permission.title),
-                format!("approval-{}", a.permission.id.as_str()),
-            ),
+            Item::Thinking(t) if !t.text.is_empty() => col()
+                .key(format!("thinking-{}-{}", t.run.as_str(), t.id.as_str()))
+                .gap(4.0)
+                .child(caption("Reasoning"))
+                .child(
+                    rich(&t.text, vec![Span::new(0, t.text.len()).italic()])
+                        .font(TextStyle::new(13.0, 400.0))
+                        .color(*MUTED)
+                        .wrap_anywhere()
+                        .selectable(true),
+                ),
+            Item::Approval(a) => {
+                let decision = match a.decision {
+                    Decision::Allow => "Allowed",
+                    Decision::Deny => "Denied",
+                    _ => "Permission decision",
+                };
+                caption(format!("{decision} · {}", a.permission.title))
+                    .key(format!("approval-{}", a.permission.id.as_str()))
+            }
             _ => continue,
         };
-        list = list.child(
-            col()
-                .key(key)
-                .w_full()
-                .gap(6.0)
-                .padding(14.0)
-                .radius(8.0)
-                .fill(tok::theme(false).card)
-                .child(
-                    text(label)
-                        .font(tok::type_::TITLE)
-                        .color(tok::theme(false).text_secondary),
-                )
-                .child(content),
-        );
+        list = list.child(entry);
     }
     list
+}
+
+fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
+    if snap.local_actor.as_ref() == Some(&m.actor) {
+        return row()
+            .w_full()
+            .min_w(0.0)
+            .gap(10.0)
+            .px(14.0)
+            .py(11.0)
+            .fill(*SLATE)
+            .radius(8.0)
+            .child(text("›").color(*LIGHT).a11y_hidden())
+            .child(body(&m.text).wrap_anywhere().min_w(0.0).grow(1.0));
+    }
+    let author = row()
+        .center_y()
+        .gap(7.0)
+        .child(el().size(6.0, 6.0).radius(3.0).fill(*CYAN).a11y_hidden())
+        .child(
+            text(s.session.actor_name(&m.actor))
+                .font(TextStyle::new(13.0, 600.0))
+                .color(*MUTED),
+        );
+    col()
+        .w_full()
+        .min_w(0.0)
+        .gap(5.0)
+        .child(author)
+        .child(markdown(&m.text, k))
 }

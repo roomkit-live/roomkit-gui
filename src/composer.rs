@@ -1,0 +1,237 @@
+use crate::{
+    state::{Page, State},
+    theme::*,
+    view::{button, invoke, sheet},
+};
+use roomkit_tui::protocol::{Command, ModeState, Snapshot};
+use rune::{Color, El, Key, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Kit, TextArea, glyphs};
+
+pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let field = TextArea::new(&s.edit)
+        .rows(2)
+        .placeholder("Write a message…");
+    let send = primary("Send")
+        .icon(&glyphs::ARROW_RIGHT)
+        .on_press(State::submit)
+        .disabled(!can_send(s))
+        .build(k)
+        .key("send");
+    panel()
+        .child(editor(field, k))
+        .child(actions(s, snap, k).child(send))
+}
+
+pub(super) fn can_send(s: &State) -> bool {
+    !s.edit.text.trim().is_empty() || !s.session.images().is_empty()
+}
+
+pub(super) fn editor(field: TextArea, k: &Kit) -> El {
+    field
+        .width(None)
+        .label("Message")
+        .on_edit(|s: &mut State| &mut s.edit)
+        .on_input_paste(paste_image)
+        .on_key(|s: &mut State, key, _| {
+            if key.key == Key::Enter && !key.mods.shift {
+                s.submit();
+                true
+            } else {
+                false
+            }
+        })
+        .build(k)
+        .key("composer")
+}
+
+fn setting(title: &str, value: &str, display: String, color: Color) -> Button {
+    let label = if value.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title} · {value}")
+    };
+    Button::new(&label)
+        .help(label)
+        .variant(ButtonVariant::Ghost)
+        .label_with(move |font, _| {
+            text(display)
+                .font(font)
+                .color(color)
+                .max_w(180.0)
+                .truncate_middle()
+        })
+}
+
+fn settings(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let mut actions = row().w_full().min_w(0.0).center_y().gap(3.0).flex_wrap();
+    if let Some(mode) = &snap.mode {
+        let label = mode
+            .choices
+            .iter()
+            .find(|c| c.value == mode.selected)
+            .map_or(mode.selected.as_str(), |c| c.label.as_str());
+        actions = actions.child(
+            setting("Mode", label, format!("[{label}]"), k.c.warning.fg)
+                .on_press(|s: &mut State| {
+                    if !s.modal() && !s.closing {
+                        s.page = Page::Modes;
+                    }
+                })
+                .build(k),
+        );
+    }
+    host_settings(actions, s, snap, k)
+}
+
+fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let agent = s.session.actor_name(&snap.selected_agent);
+    let model = snap.model.as_ref().map(|m| m.label()).unwrap_or("");
+    let effort = snap
+        .model
+        .as_ref()
+        .and_then(|m| m.effort.as_deref())
+        .unwrap_or("");
+    for (command, title, value, color) in [
+        ("agents", "Agent", agent, *LIGHT),
+        ("model", "Model", model, *CYAN),
+        ("effort", "Effort", effort, *MUTED),
+    ] {
+        let display = if value.is_empty() {
+            title.to_owned()
+        } else if command == "effort" {
+            format!("effort {value}")
+        } else {
+            value.to_owned()
+        };
+        if snap.commands.iter().any(|c| c.name == command) {
+            let room = snap.conversation.clone();
+            let control = setting(title, value, display, color)
+                .on_press(move |s: &mut State| {
+                    if !s.working() && !s.modal() {
+                        crate::navigation::open_host_page(s, &room, command);
+                    }
+                })
+                .build(k)
+                .disabled(s.working());
+            actions = actions.child(control);
+        } else if !value.is_empty() {
+            actions = actions.child(caption(display).color(color).max_w(180.0).truncate_middle());
+        }
+    }
+    actions
+}
+
+pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let mut actions = settings(s, snap, k).child(el().grow(1.0));
+    if let Some(run) = s
+        .session
+        .active_run()
+        .cloned()
+        .filter(|_| snap.can_interrupt)
+    {
+        actions = actions.child(
+            button(
+                "Interrupt",
+                move |s| {
+                    s.send(Command::Interrupt { run: run.clone() });
+                },
+                k,
+            )
+            .disabled(s.session.interrupting()),
+        );
+    }
+    if !s.session.images().is_empty() {
+        actions = actions.child(
+            button(
+                format!("Remove image ({})", s.session.images().len()),
+                |s| s.session.remove_last_image(),
+                k,
+            )
+            .disabled(s.session.images_pending()),
+        );
+    }
+    actions
+}
+
+pub(crate) fn mode_menu(s: &State, snap: &Snapshot, mode: &ModeState, k: &Kit) -> El {
+    let mut options = col().gap(5.0);
+    for choice in &mode.choices {
+        let (room, command, value) = (
+            snap.conversation.clone(),
+            mode.command.clone(),
+            choice.value.clone(),
+        );
+        options = options.child(
+            list_row(
+                &choice.label,
+                &choice.description,
+                choice.value == mode.selected,
+                k,
+                move |s, tx| {
+                    if s.page != Page::Modes || s.modal() || s.closing {
+                        return;
+                    }
+                    let Some(current) = s
+                        .session
+                        .snapshot()
+                        .filter(|snap| snap.conversation == room)
+                        .and_then(|snap| snap.mode.as_ref())
+                    else {
+                        return;
+                    };
+                    if current.command == command
+                        && current.choices.iter().any(|c| c.value == value)
+                        && (current.selected == value || s.send(invoke(&command, &value)).is_some())
+                    {
+                        s.page = Page::Conversation;
+                        tx.focus_when_shown("composer", false);
+                    }
+                },
+            )
+            .disabled(s.session.cycle_mode().is_none() && choice.value != mode.selected),
+        );
+    }
+    let close = |s: &mut State, tx: &mut rune::Tx| {
+        if s.page == Page::Modes && !s.modal() && !s.closing {
+            s.page = Page::Conversation;
+            tx.focus_when_shown("composer", false);
+        }
+    };
+    sheet(
+        "Interaction mode",
+        None,
+        options,
+        rune_kit::Button::new("Close")
+            .variant(rune_kit::ButtonVariant::Outline)
+            .on_press_tx(close)
+            .build(k),
+    )
+    .on_escape(close)
+}
+
+fn paste_image(s: &mut State, pasted: &rune::ClipboardContent, _: &mut rune::Tx) -> bool {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use roomkit_tui::protocol::{ImageUpload, MAX_IMAGE_BYTES, MAX_IMAGE_PIXELS};
+    let Some(image) = pasted.image() else {
+        return false;
+    };
+    let (width, height) = image.size();
+    if image.png().len() > MAX_IMAGE_BYTES
+        || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS
+    {
+        s.error = "The clipboard image exceeds the attachment limit.".into();
+        return true;
+    }
+    s.session.set_draft(&s.edit.text);
+    let upload = ImageUpload::png(
+        format!("clipboard-{}.png", s.session.images().len() + 1),
+        STANDARD.encode(image.png()),
+        width,
+        height,
+    );
+    match s.session.add_image(upload) {
+        Ok(()) => s.error.clear(),
+        Err(error) => s.error = error.to_string(),
+    }
+    true
+}
