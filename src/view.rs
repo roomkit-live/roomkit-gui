@@ -14,12 +14,16 @@ pub(crate) fn button(
 pub(crate) fn body(content: impl Into<String>) -> El {
     text(content)
         .font(TextStyle::new(15.0, 400.0))
+        .color(tok::theme(false).text)
         .wrap()
         .selectable(true)
 }
 
 pub(crate) fn heading(content: impl Into<String>) -> El {
-    text(content).font(TextStyle::new(21.0, 600.0)).wrap()
+    text(content)
+        .font(TextStyle::new(21.0, 600.0))
+        .color(tok::theme(false).text)
+        .wrap()
 }
 
 pub(crate) fn invoke(name: &str, arg: &str) -> Command {
@@ -217,6 +221,7 @@ fn catalogue(s: &State, snap: &Snapshot, k: &Kit) -> El {
 
 fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let input = TextArea::new(&s.edit)
+        .width(None)
         .label("Message")
         .placeholder("Message or /command")
         .rows(2)
@@ -243,6 +248,7 @@ fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
     };
     let mut actions = row().center_y().gap(9.0).child(
         text(format!("{status}   {model}"))
+            .color(tok::theme(false).text_secondary)
             .grow(1.0)
             .font(tok::type_::LABEL),
     );
