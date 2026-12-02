@@ -40,7 +40,12 @@ struct Entry<'a> {
     role: ChoiceRole,
 }
 
-pub(crate) fn profile_menu(s: &State, picker: &ChoicePicker, k: &Kit) -> Option<El> {
+pub(crate) fn profile_menu(
+    s: &State,
+    picker: &ChoicePicker,
+    columns: usize,
+    k: &Kit,
+) -> Option<El> {
     let classify = s.choice_roles?;
     let agent = s.session.snapshot()?.selected_agent.as_str();
     let choices: Vec<_> = picker
@@ -63,34 +68,41 @@ pub(crate) fn profile_menu(s: &State, picker: &ChoicePicker, k: &Kit) -> Option<
         &CONNECT
     };
     let generation = s.dialogs.generation;
-    let scoped_title =
-        create.is_some() || choices.iter().all(|entry| entry.role == ChoiceRole::Option);
-    let top = menu_header(picker.title(), scoped_title, glyph, generation, k).child(toolbar(
+    let browsing = create.is_some() || choices.iter().all(|entry| entry.role == ChoiceRole::Option);
+    let top = menu_header(picker.title(), browsing, glyph, generation, k).child(toolbar(
         s,
         picker.command(),
         create.map(|e| e.choice),
         k,
     ));
-    let list = menu_list(s, picker, &choices, create.is_some(), glyph, k);
-    let scroll = col()
-        .key(format!("profile-menu-{generation}"))
-        .shrink()
-        .min_h(0.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(list);
+    let scroll = menu_list(
+        s,
+        picker,
+        &choices,
+        create.is_some(),
+        if browsing { columns } else { 1 },
+        glyph,
+        k,
+    )
+    .key(format!("profile-menu-{generation}"))
+    .shrink()
+    .min_h(0.0)
+    .scroll(ScrollSpec {
+        stick_bottom: false,
+    });
     let card = col()
         .w_full()
-        .max_w(680.0)
         .min_h(0.0)
         .shrink()
-        .max_h(610.0)
         .radius(14.0)
         .border(1.0, *LINE)
         .fill(*RAIL)
-        .child(top)
-        .child(scroll);
+        .child(top);
+    let card = if browsing {
+        card.grow(1.0).child(k.scroll_bar(scroll.grow(1.0)))
+    } else {
+        card.max_w(680.0).child(scroll)
+    };
     Some(
         col()
             .w_full()
@@ -187,6 +199,7 @@ fn menu_list(
     picker: &ChoicePicker,
     entries: &[Entry<'_>],
     catalogue: bool,
+    columns: usize,
     glyph: &'static Icon,
     k: &Kit,
 ) -> El {
@@ -199,7 +212,7 @@ fn menu_list(
                     || e.choice.description.to_lowercase().contains(&query))
         })
         .collect();
-    let mut list = col().w_full().padding(16.0).gap(12.0);
+    let mut list = col().w_full().padding(16.0).gap(6.0);
     if matches.is_empty() && (!catalogue || !query.is_empty()) {
         return list.child(caption("No matching choices."));
     }
@@ -214,11 +227,15 @@ fn menu_list(
         )
     };
     if !catalogue {
-        let mut actions = col().w_full().gap(6.0);
-        for e in matches {
-            actions = actions.child(row_for(e));
+        let mut rows = if columns > 1 {
+            choice_grid(columns)
+        } else {
+            col().w_full().gap(6.0)
+        };
+        for entry in matches {
+            rows = rows.child(row_for(entry));
         }
-        return list.child(actions);
+        return list.child(rows);
     }
     let saved = if picker.command() == "agents" {
         "Configured agents"
@@ -226,26 +243,23 @@ fn menu_list(
         "Configured providers"
     };
     for (configured, label) in [(true, saved), (false, "Connection options")] {
-        let mut group = col().w_full().gap(6.0);
         let mut rows = matches
             .iter()
             .filter(|e| matches!(e.role, ChoiceRole::Configured { .. }) == configured)
             .peekable();
         if rows.peek().is_none() {
             if configured && query.is_empty() {
-                list = list.child(
-                    group
-                        .child(section_label(label))
-                        .child(caption("No profiles configured.")),
-                );
+                list = list
+                    .child(section_label(label))
+                    .child(caption("No profiles configured."));
             }
             continue;
         }
-        group = group.child(section_label(label));
-        for e in rows {
-            group = group.child(row_for(e));
+        let mut grid = choice_grid(columns);
+        for entry in rows {
+            grid = grid.child(row_for(entry));
         }
-        list = list.child(group);
+        list = list.child(section_label(label).py(3.0)).child(grid);
     }
     list
 }

@@ -1,12 +1,12 @@
 use crate::state::State;
-use crate::theme::{caption, list_row, panel};
+use crate::theme::{caption, choice_grid, list_row, panel};
 use crate::view::{body, button, invoke, sheet};
 use roomkit_tui::protocol::{Choice, Decision, Permission};
 use rune::{El, col, row};
 use rune_kit::{Kit, TextInput};
 use std::time::Instant;
 
-pub(crate) fn current(s: &State, k: &Kit) -> Option<El> {
+pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     if let Some(p) = s.session.permissions().first() {
         return Some(permission(s, p, k));
     }
@@ -34,7 +34,7 @@ pub(crate) fn current(s: &State, k: &Kit) -> Option<El> {
         ));
     }
     let picker = s.session.picker()?;
-    if let Some(menu) = crate::menus::profile_menu(s, picker, k) {
+    if let Some(menu) = crate::menus::profile_menu(s, picker, columns, k) {
         return Some(menu);
     }
     let filter = TextInput::new(&s.dialogs.filter)
@@ -45,7 +45,7 @@ pub(crate) fn current(s: &State, k: &Kit) -> Option<El> {
         .build(k)
         .key("choice-filter");
     let query = s.dialogs.filter.text.trim().to_lowercase();
-    let mut list = col().gap(5.0);
+    let mut list = choice_grid(columns);
     let mut matches = picker
         .entries()
         .into_iter()

@@ -70,7 +70,7 @@ pub(super) fn choice_row(
             .wrap_anywhere(),
     );
     if !c.description.is_empty() {
-        copy = copy.child(caption(&c.description).wrap_anywhere());
+        copy = copy.child(caption(&c.description).wrap_anywhere().max_lines(2));
     }
     line = line.child(copy.a11y_hidden());
     if active {
@@ -100,6 +100,7 @@ pub(super) fn choice_row(
     } else {
         c.description.clone()
     })
+    .help(&c.description)
     .focusable(true)
     .key(format!("choice-{generation}-{}", c.value))
     .on_press(activate(name, &c.value, generation))

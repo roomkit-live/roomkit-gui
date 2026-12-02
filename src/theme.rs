@@ -163,3 +163,14 @@ pub(crate) fn section_label(value: &str) -> El {
         .color(*INK)
         .wrap()
 }
+
+/// Fit readable 300-point cards into the workspace after accounting for the sheet and list insets.
+pub(crate) fn choice_columns(workspace_width: f32) -> usize {
+    ((workspace_width - 68.0 + 8.0) / (300.0 + 8.0))
+        .floor()
+        .max(1.0) as usize
+}
+
+pub(crate) fn choice_grid(columns: usize) -> El {
+    el().w_full().min_w(0.0).equal_columns(columns).gap(8.0)
+}

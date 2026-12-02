@@ -116,11 +116,15 @@ fn toggle_history(s: &mut State, tx: &mut Tx) {
     );
 }
 
+pub(crate) fn rail_width(compact: bool) -> f32 {
+    if compact { 60.0 } else { 238.0 }
+}
+
 pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
     let locked = s.closing || s.modal();
     let history = crate::history::offered(s, snap);
     let mut bar = col()
-        .w(if compact { 60.0 } else { 238.0 })
+        .w(rail_width(compact))
         .h_full()
         .px(if compact { 8.0 } else { 12.0 })
         .py(22.0)
@@ -220,7 +224,7 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 "Details",
                 &DETAILS,
                 compact,
-                s.details && s.page == Page::Conversation,
+                s.details && s.page == Page::Conversation && !s.modal() && !s.closing,
                 k,
                 |s, _| {
                     if !s.modal() && !s.closing {

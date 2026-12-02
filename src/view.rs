@@ -59,6 +59,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     cx.focus_ring(2.0, 2.0, *LIGHT);
     cx.caption_color(*NAVY);
     let width = cx.window_size().0;
+    let compact = width < 760.0;
+    let columns = choice_columns(width - navigation::rail_width(compact));
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
     let Some(snap) = s.session.snapshot() else {
         return shell
@@ -91,7 +93,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                         .build(k),
                 ),
         )
-    } else if let Some(card) = cards::current(s, k) {
+    } else if let Some(card) = cards::current(s, columns, k) {
         card
     } else if let Some(dialog) = crate::removal::sheet_for(s, k) {
         dialog
@@ -102,7 +104,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     {
         mode_menu(s, snap, mode, k)
     } else if s.page == Page::Commands {
-        catalogue(s, snap, k)
+        catalogue(s, snap, columns, k)
     } else {
         conversation(s, snap, k)
     };
@@ -135,7 +137,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         );
     }
     shell
-        .child(navigation::rail(s, snap, width < 760.0, k))
+        .child(navigation::rail(s, snap, compact, k))
         .child(main)
 }
 
@@ -235,7 +237,6 @@ pub(crate) fn sheet(title: &str, filter: Option<El>, content: El, actions: El) -
         .py(14.0);
     let mut card = col()
         .w_full()
-        .max_w(780.0)
         .grow(1.0)
         .min_h(0.0)
         .gap(12.0)
@@ -246,6 +247,8 @@ pub(crate) fn sheet(title: &str, filter: Option<El>, content: El, actions: El) -
         .child(heading(title));
     if let Some(filter) = filter {
         card = card.child(filter);
+    } else {
+        card = card.max_w(780.0);
     }
     card = card
         .child(
@@ -269,7 +272,7 @@ pub(crate) fn sheet(title: &str, filter: Option<El>, content: El, actions: El) -
     frame.child(card)
 }
 
-fn catalogue(s: &State, snap: &Snapshot, k: &Kit) -> El {
+fn catalogue(s: &State, snap: &Snapshot, columns: usize, k: &Kit) -> El {
     let filter = TextInput::new(&s.command_filter)
         .width(None)
         .label("Find a command")
@@ -283,7 +286,7 @@ fn catalogue(s: &State, snap: &Snapshot, k: &Kit) -> El {
         .trim()
         .trim_start_matches('/')
         .to_lowercase();
-    let mut list = col().gap(5.0);
+    let mut list = choice_grid(columns);
     let mut matches = snap
         .commands
         .iter()
