@@ -1,7 +1,8 @@
 use crate::state::State;
+use crate::theme::{LINE, RAIL};
 use crate::view::{body, button, heading, invoke};
 use roomkit_tui::protocol::{SidebarAction, SidebarContent, Snapshot};
-use rune::{El, ScrollSpec, col, tok};
+use rune::{El, ScrollSpec, col};
 use rune_kit::Kit;
 
 pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
@@ -12,7 +13,8 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         .h_full()
         .padding(14.0)
         .gap(10.0)
-        .fill(tok::theme(false).card)
+        .fill(*RAIL)
+        .border_sides([0.0, 0.0, 0.0, 1.0], *LINE)
         .child(heading(&sidebar.title));
     for section in &sidebar.sections {
         pane = pane.child(label(&section.title, section.action.as_ref(), snap, k));

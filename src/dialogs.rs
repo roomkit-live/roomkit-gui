@@ -9,6 +9,7 @@ pub(crate) struct Dialogs {
     pub hidden: bool,
     pub edits: Vec<TextEdit>,
     pub filter: TextEdit,
+    pub open_choice: Option<usize>,
     pub answers: Vec<(BTreeSet<usize>, TextEdit)>,
     pub(crate) question: Option<QuestionId>,
     pub waiting_question: Option<RequestId>,
@@ -79,6 +80,7 @@ impl Dialogs {
             self.form_done = false;
             self.saved_form = None;
             self.filter = TextEdit::default();
+            self.open_choice = None;
         }
         if fresh && let Event::Form { form, .. } = event {
             Some(form.clone())
@@ -130,6 +132,7 @@ impl Dialogs {
 
     pub fn dismiss(&mut self) {
         self.hidden = true;
+        self.open_choice = None;
         self.edits.clear();
         self.generation = self.generation.wrapping_add(1);
     }

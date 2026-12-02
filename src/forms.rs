@@ -1,97 +1,164 @@
 use crate::cards::{dismiss, visible};
 use crate::state::State;
-use crate::view::{body, button, heading, markdown};
-use roomkit_tui::protocol::{Command, FieldKind, FormSpec, FormValues};
-use rune::{El, TextEdit, col, row};
+use crate::theme::{INK, LINE, MUTED, NAVY, caption, list_row, primary};
+use crate::view::{body, markdown, sheet};
+use roomkit_tui::protocol::{Choice, Command, FieldKind, FormField, FormSpec, FormValues};
+use rune::{El, TextEdit, TextStyle, col, icon, row, text};
 use rune_kit::{Kit, TextArea, TextInput};
 
 pub(crate) fn form_view(s: &State, spec: &FormSpec, k: &Kit) -> El {
     let generation = s.dialogs.generation;
-    let mut card = col().child(heading(&spec.title));
+    let busy = s.dialogs.saved_form.is_some() || s.dialogs.form_done;
+    let mut fields = col().gap(12.0);
     if !spec.description.is_empty() {
-        card = card.child(if spec.description_markdown {
+        fields = fields.child(if spec.description_markdown {
             markdown(&spec.description, k)
         } else {
             body(&spec.description)
         });
     }
-    let busy = s.dialogs.saved_form.is_some() || s.dialogs.form_done;
-    for (index, field) in spec.fields.iter().enumerate() {
-        let Some(edit) = s.dialogs.edits.get(index) else {
-            continue;
-        };
-        let label = if field.required {
-            format!("{} *", field.label)
-        } else {
-            field.label.clone()
-        };
-        card = card.child(body(&label));
-        if !field.help.is_empty() {
-            card = card.child(body(&field.help));
-        }
-        let input = match &field.kind {
-            FieldKind::Choice { choices } => {
-                let mut options = col().gap(4.0);
-                for choice in choices {
-                    let value = choice.value.clone();
-                    let label = if edit.text == value {
-                        format!("✓ {}", choice.label)
-                    } else {
-                        choice.label.clone()
-                    };
-                    options = options.child(button(
-                        label,
-                        move |s| {
-                            if visible(s, generation) {
-                                *field_edit(s, generation, index) = TextEdit::new(&value);
-                            }
-                        },
-                        k,
-                    ));
-                }
-                options
-            }
-            FieldKind::Multiline => TextArea::new(edit)
-                .label(&label)
-                .rows(3)
-                .on_edit(move |s: &mut State| field_edit(s, generation, index))
-                .build(k),
-            FieldKind::Secret => TextInput::new(edit)
-                .label(&label)
-                .secure()
-                .on_edit(move |s: &mut State| field_edit(s, generation, index))
-                .build(k),
-            _ => TextInput::new(edit)
-                .label(&label)
-                .on_edit(move |s: &mut State| field_edit(s, generation, index))
-                .build(k),
-        };
-        card = card.child(
-            input
+    for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+        fields = fields.child(
+            field_view(s, field, edit, index, k)
                 .key(format!("field-{generation}-{index}"))
                 .disabled(busy),
         );
     }
     let cancel = (!spec.dismiss.is_empty()).then_some(spec.dismiss.as_str());
-    card.child(
-        row()
-            .gap(8.0)
-            .child(
-                button(
-                    "Save",
-                    move |s| {
-                        if visible(s, generation) {
-                            save_form(s);
-                        }
-                    },
-                    k,
-                )
+    let actions = row()
+        .center_y()
+        .gap(8.0)
+        .child(
+            primary("Save")
+                .on_press(move |s: &mut State| {
+                    if visible(s, generation) {
+                        save_form(s);
+                    }
+                })
+                .build(k)
                 .disabled(busy),
-            )
-            .child(
-                dismiss(&spec.command, cancel, generation, k).disabled(busy && cancel.is_none()),
-            ),
-    )
+        )
+        .child(dismiss(&spec.command, cancel, generation, k).disabled(busy && cancel.is_none()));
+    sheet(&spec.title, None, fields, actions)
+}
+
+fn field_view(s: &State, field: &FormField, edit: &TextEdit, index: usize, k: &Kit) -> El {
+    let generation = s.dialogs.generation;
+    let label = if field.required {
+        format!("{} *", field.label)
+    } else {
+        field.label.clone()
+    };
+    let input = match &field.kind {
+        FieldKind::Choice { choices } => choice_field(s, choices, &label, index, k),
+        FieldKind::Multiline => TextArea::new(edit)
+            .width(None)
+            .label(&label)
+            .rows(3)
+            .on_edit(move |s: &mut State| field_edit(s, generation, index))
+            .build(k),
+        FieldKind::Secret => TextInput::new(edit)
+            .width(None)
+            .label(&label)
+            .secure()
+            .on_edit(move |s: &mut State| field_edit(s, generation, index))
+            .build(k),
+        _ => TextInput::new(edit)
+            .width(None)
+            .label(&label)
+            .on_edit(move |s: &mut State| field_edit(s, generation, index))
+            .build(k),
+    };
+    let mut field_box = col()
+        .w_full()
+        .gap(6.0)
+        .py(6.0)
+        .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
+        .child(
+            text(label)
+                .font(TextStyle::new(14.0, 600.0))
+                .color(*INK)
+                .wrap(),
+        )
+        .child(input);
+    if !field.help.is_empty() {
+        field_box = field_box.child(caption(&field.help));
+    }
+    field_box
+}
+
+fn choice_field(s: &State, choices: &[Choice], label: &str, index: usize, k: &Kit) -> El {
+    let generation = s.dialogs.generation;
+    let selected = &s.dialogs.edits[index].text;
+    let current = choices
+        .iter()
+        .find(|c| &c.value == selected)
+        .map_or("Choose…", |c| c.label.as_str());
+    let open = s.dialogs.open_choice == Some(index);
+    let key = format!("select-{generation}-{index}");
+    let arrow = if open {
+        k.glyph.chevron_up
+    } else {
+        k.glyph.chevron_down
+    };
+    let trigger = k
+        .interactive(
+            row()
+                .w_full()
+                .h(34.0)
+                .center_y()
+                .px(10.0)
+                .gap(8.0)
+                .radius(6.0)
+                .border(1.0, *LINE)
+                .fill(*NAVY),
+        )
+        .role("button")
+        .label(format!("{label} · {current}"))
+        .expanded(open)
+        .focusable(true)
+        .on_press(move |s: &mut State| {
+            if visible(s, generation) {
+                s.dialogs.open_choice = (s.dialogs.open_choice != Some(index)).then_some(index);
+            }
+        })
+        .child(
+            text(current)
+                .min_w(0.0)
+                .grow(1.0)
+                .truncate()
+                .color(*INK)
+                .font(k.ty.ui)
+                .a11y_hidden(),
+        )
+        .child(icon(arrow, 16.0).color(*MUTED).a11y_hidden())
+        .key(&key);
+    let mut control = col().w_full().gap(4.0).child(trigger);
+    if open {
+        for choice in choices {
+            let (value, key) = (choice.value.clone(), key.clone());
+            control = control.child(list_row(
+                &choice.label,
+                &choice.description,
+                &choice.value == selected,
+                k,
+                move |s, tx| {
+                    if visible(s, generation) && s.dialogs.open_choice == Some(index) {
+                        *field_edit(s, generation, index) = TextEdit::new(&value);
+                        s.dialogs.open_choice = None;
+                        tx.focus_when_shown(&key, false);
+                    }
+                },
+            ));
+        }
+        control = control.on_escape(move |s: &mut State, tx| {
+            if visible(s, generation) {
+                s.dialogs.open_choice = None;
+                tx.focus_when_shown(&key, false);
+            }
+        });
+    }
+    control
 }
 
 fn field_edit(s: &mut State, generation: u64, index: usize) -> &mut TextEdit {

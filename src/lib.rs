@@ -1,11 +1,14 @@
 //! Native conversation frontend for applications using the RoomKit view protocol.
 
 mod cards;
+mod composer;
 mod dialogs;
 mod forms;
+mod navigation;
 mod questions;
 mod sidebar;
 mod state;
+mod theme;
 mod transcript;
 mod view;
 
@@ -29,10 +32,14 @@ pub fn run(
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
     let spec = AppSpec {
+        setup: Some(|s: &mut State, wake| {
+            s.brand = Some(theme::Brand::load(&rune::ImageCache::new(wake)))
+        }),
         poll: Some(State::poll),
         ..AppSpec::new(title, (1024.0, 740.0), State::default, view::window)
     };
     App::new(spec)
+        .color_scheme(rune::ColorScheme::Dark)
         .args([])
         .init(move || State::connected(client, observer, tools))
         .on_close_request(|s, _: &mut Tx| {

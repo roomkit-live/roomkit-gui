@@ -1,14 +1,12 @@
 use crate::state::State;
-use crate::view::{body, button, heading, markdown};
+use crate::theme::*;
+use crate::view::{body, button, markdown};
 use roomkit_tui::protocol::{Item, Snapshot};
-use rune::{El, col, text, tok};
+use rune::{El, TextStyle, col, text};
 use rune_kit::Kit;
 
 pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut list = col();
-    if snap.items.is_empty() {
-        return list.child(heading("Start a conversation"));
-    }
     let first = snap.items.len().saturating_sub(s.visible_items);
     if first > 0 {
         list = list.child(button(
@@ -77,6 +75,8 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
             ),
             _ => continue,
         };
+        let local = matches!(item, Item::Message(m) if snap.local_actor.as_ref() == Some(&m.actor));
+        let accent = if local { *LIGHT } else { *CYAN };
         list = list.child(
             col()
                 .key(key)
@@ -84,12 +84,9 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .gap(6.0)
                 .padding(14.0)
                 .radius(8.0)
-                .fill(tok::theme(false).card)
-                .child(
-                    text(label)
-                        .font(tok::type_::TITLE)
-                        .color(tok::theme(false).text_secondary),
-                )
+                .fill(if local { *SLATE } else { *NAVY })
+                .border_sides([0.0, 0.0, 0.0, 2.0], accent)
+                .child(text(label).font(TextStyle::new(13.0, 650.0)).color(accent))
                 .child(content),
         );
     }

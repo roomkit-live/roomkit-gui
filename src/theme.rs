@@ -1,0 +1,148 @@
+//! RoomKit's media palette and shared desktop components.
+use crate::state::State;
+use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, PaletteFocus, PaletteSeed};
+
+use std::sync::LazyLock;
+
+fn swatch(rgb: u32) -> Color {
+    let channel = |shift: u32| rune::color::srgb_decode(((rgb >> shift) & 255) as f32 / 255.0);
+    Color {
+        r: channel(16),
+        g: channel(8),
+        b: channel(0),
+        a: 1.0,
+    }
+}
+
+pub static NAVY: LazyLock<Color> = LazyLock::new(|| swatch(0x0f172a));
+pub static RAIL: LazyLock<Color> = LazyLock::new(|| swatch(0x111c31));
+pub static SLATE: LazyLock<Color> = LazyLock::new(|| swatch(0x1e293b));
+pub static LINE: LazyLock<Color> = LazyLock::new(|| swatch(0x334155));
+pub static INK: LazyLock<Color> = LazyLock::new(|| swatch(0xf1f5f9));
+pub static MUTED: LazyLock<Color> = LazyLock::new(|| swatch(0x94a3b8));
+pub static INDIGO: LazyLock<Color> = LazyLock::new(|| swatch(0x6366f1));
+pub static LIGHT: LazyLock<Color> = LazyLock::new(|| swatch(0xa5b4fc));
+pub static CYAN: LazyLock<Color> = LazyLock::new(|| swatch(0x06b6d4));
+
+pub static ACTIVE: LazyLock<Color> = LazyLock::new(|| swatch(0x263153));
+
+pub fn kit() -> Kit {
+    let mut k = Kit::from_palette_focus(
+        PaletteSeed {
+            bg: *NAVY,
+            fg: *INK,
+            accent: *INDIGO,
+        },
+        PaletteFocus::Custom(swatch(0x818cf8)),
+    );
+    k.c.layer_01 = *SLATE;
+    k.c.bg_button_neutral = *SLATE;
+    k.c.bg_icon_button_contrast = swatch(0x4f46e5);
+    k.c.submit_fg = Color::WHITE;
+    k.c.submit_icon = Color::WHITE;
+    k.c.text_muted = *MUTED;
+    k.c.border_base = *LINE;
+    k
+}
+
+pub struct Brand {
+    logo: Image,
+    mark: Image,
+}
+
+impl Brand {
+    pub fn load(cache: &ImageCache) -> Self {
+        Self {
+            logo: cache.svg(
+                &include_bytes!("../assets/roomkit-logo-for-dark.svg")[..],
+                156.0,
+                3.0,
+            ),
+            mark: cache.svg(&include_bytes!("../assets/roomkit-mark.svg")[..], 58.0, 3.0),
+        }
+    }
+
+    pub fn image(&self, mark: bool, width: f32) -> El {
+        let (image, height) = if mark {
+            (&self.mark, width)
+        } else {
+            (&self.logo, width * 32.0 / 128.11)
+        };
+        el().size(width, height)
+            .pixels_fit(image.pixels(), SurfaceFit::Fit)
+            .role("img")
+            .label("RoomKit")
+    }
+}
+
+pub fn caption(value: impl Into<String>) -> El {
+    text(value)
+        .color(*MUTED)
+        .font(TextStyle::new(12.0, 450.0))
+        .wrap()
+}
+
+pub fn panel() -> El {
+    col()
+        .w_full()
+        .min_w(0.0)
+        .gap(12.0)
+        .padding(16.0)
+        .radius(12.0)
+        .fill(*SLATE)
+        .border(1.0, *LINE)
+}
+
+/// One focusable target for the label, description and disclosure arrow.
+pub fn list_row(
+    label: &str,
+    detail: &str,
+    selected: bool,
+    k: &Kit,
+    action: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    let mut copy = col().grow(1.0).min_w(0.0).gap(3.0).child(
+        text(label)
+            .color(if selected { *LIGHT } else { *INK })
+            .font(TextStyle::new(14.0, 600.0))
+            .wrap(),
+    );
+    if !detail.is_empty() {
+        copy = copy.child(caption(detail));
+    }
+    let glyph = if selected {
+        k.glyph.check
+    } else {
+        k.glyph.caret_right
+    };
+    k.interactive(
+        row()
+            .w_full()
+            .min_w(0.0)
+            .center_y()
+            .gap(10.0)
+            .px(14.0)
+            .py(10.0)
+            .radius(8.0)
+            .fill(if selected { *ACTIVE } else { *SLATE })
+            .border(1.0, if selected { *INDIGO } else { *LINE }),
+    )
+    .role("button")
+    .label(label)
+    .description(detail)
+    .focusable(true)
+    .on_press_tx(action)
+    .child(copy.a11y_hidden())
+    .child(
+        icon(glyph, 16.0)
+            .color(if selected { *LIGHT } else { *MUTED })
+            .a11y_hidden(),
+    )
+}
+
+pub fn primary(label: &str) -> Button {
+    Button::new(label)
+        .variant(ButtonVariant::Submit)
+        .control_size(ControlSize::ExtraLarge)
+}

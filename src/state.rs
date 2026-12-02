@@ -6,15 +6,24 @@ use std::cell::Cell;
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Page {
+    Conversation,
+    Commands,
+    Modes,
+}
+
 pub(crate) struct State {
     client: Option<Client>,
     pub session: Session,
+    pub kit: rune_kit::Kit,
+    pub brand: Option<crate::theme::Brand>,
     pub tools: crate::ToolPresentations,
     pub edit: TextEdit,
     pub error: String,
     pub dialogs: Dialogs,
     pub closing: bool,
-    pub commands: bool,
+    pub page: Page,
     pub command_filter: TextEdit,
     pub details: bool,
     pub visible_items: usize,
@@ -30,6 +39,8 @@ impl Default for State {
     fn default() -> Self {
         Self {
             client: None,
+            kit: crate::theme::kit(),
+            brand: None,
             tools: Default::default(),
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
@@ -39,7 +50,7 @@ impl Default for State {
                 ..Dialogs::default()
             },
             closing: false,
-            commands: false,
+            page: Page::Conversation,
             command_filter: TextEdit::default(),
             details: false,
             visible_items: 64,
@@ -127,7 +138,7 @@ impl State {
             self.edit = TextEdit::new(self.session.draft());
             self.submitted = None;
             self.error.clear();
-            self.commands = false;
+            self.page = Page::Conversation;
             self.visible_items = 64;
             self.permission = None;
         }
@@ -174,7 +185,7 @@ impl State {
             Ok(command) => {
                 if let Some(id) = self.send(command) {
                     self.submitted = Some((id, self.edit.text.clone()));
-                    self.commands = false;
+                    self.page = Page::Conversation;
                 }
             }
             Err(error) => self.error = error.to_string(),

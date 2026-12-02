@@ -12,10 +12,14 @@ control to the host so it can finish its work and release the conversation.
 ## Window controls
 
 - Enter sends the draft. Shift+Enter adds a line. Paste a clipboard image to attach it.
+- The RoomKit navigation rail opens session history, agents and providers when the host offers them. It collapses to icons in a narrow window.
+- The mode button shows the available interaction modes and their descriptions. Choosing one requests the change from the host.
 - Commands opens a searchable catalogue of host commands. Each entry fills the composer for editing.
 - A tool call expands to show output using the application's own presentation.
 - Permission prompts show the proposed arguments. Allow and Deny apply only to the displayed request.
-- The host can open forms, choice lists, questions and panels. Details shows its sidebar.
+- Choice lists filter by label or description. Each row opens with a click or a keyboard activation. Forms group each field with its help and keep Save and Close visible while scrolling. Details opens the host sidebar.
+
+The embedded SVGs and palette come from [RoomKit media](https://github.com/roomkit-live/roomkit-media). The original artwork license is in [assets/LICENSE](assets/LICENSE).
 
 ## Development
 
