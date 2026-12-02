@@ -4,7 +4,7 @@ use crate::{
     theme::*,
     view::invoke,
 };
-use roomkit_tui::protocol::Snapshot;
+use roomkit_tui::protocol::{ConversationId, Snapshot};
 use rune::{El, Icon, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
 
@@ -23,7 +23,7 @@ static HISTORY: Icon = glyph(
     "roomkit-history",
     r#"<path d="M4 10a8 8 0 1 1 1 7M3 5v5h5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
-static COMMAND: Icon = glyph(
+pub(crate) static COMMAND: Icon = glyph(
     "roomkit-commands",
     r#"<path d="M4 5h16v14H4zM7 9l3 3-3 3m5 0h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
@@ -78,9 +78,10 @@ fn item(
 }
 
 pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
-    if s.modal() || s.closing {
+    if s.navigation_locked() {
         return;
     }
+    s.leave_dialog();
     s.page = if s.page == Page::Commands {
         Page::Conversation
     } else {
@@ -98,9 +99,10 @@ pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
 }
 
 fn toggle_history(s: &mut State, tx: &mut Tx) {
-    if s.modal() || s.closing {
+    if s.navigation_locked() {
         return;
     }
+    s.leave_dialog();
     s.page = if s.page == Page::History {
         Page::Conversation
     } else {
@@ -120,8 +122,34 @@ pub(crate) fn rail_width(compact: bool) -> f32 {
     if compact { 60.0 } else { 238.0 }
 }
 
+pub(crate) fn open_host_page(s: &mut State, room: &ConversationId, name: &str) {
+    if s.navigation_locked()
+        || !s.session.snapshot().is_some_and(|snap| {
+            &snap.conversation == room && snap.commands.iter().any(|cmd| cmd.name == name)
+        })
+    {
+        return;
+    }
+    if name == "new" {
+        s.switch(invoke(name, ""));
+    } else if s.send(invoke(name, "")).is_some() {
+        // The host replaces the previous catalogue when the next view is ready.
+        s.page = Page::Conversation;
+    }
+}
+
+fn toggle_details(s: &mut State, _: &mut Tx) {
+    if s.navigation_locked() {
+        return;
+    }
+    let visible = !s.modal() && s.page == Page::Conversation && s.details;
+    s.leave_dialog();
+    s.page = Page::Conversation;
+    s.details = !visible;
+}
+
 pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
-    let locked = s.closing || s.modal();
+    let locked = s.navigation_locked();
     let history = crate::history::offered(s, snap);
     let mut bar = col()
         .w(rail_width(compact))
@@ -151,19 +179,7 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 || s.session.form().is_some_and(|f| f.spec().command == name)
                 || s.session.panel().is_some_and(|p| p.spec().command == name));
         item(label, glyph, compact, active, k, move |s, _| {
-            if !s.modal()
-                && !s.closing
-                && s.session.snapshot().is_some_and(|snap| {
-                    snap.conversation == room && snap.commands.iter().any(|cmd| cmd.name == name)
-                })
-            {
-                s.page = Page::Conversation;
-                if name == "new" {
-                    s.switch(invoke(name, ""));
-                } else {
-                    s.send(invoke(name, ""));
-                }
-            }
+            open_host_page(s, &room, name);
         })
         .disabled(locked)
     };
@@ -178,10 +194,11 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 "Conversation",
                 &CHAT,
                 compact,
-                s.page == Page::Conversation && !locked && !(compact && s.details),
+                s.page == Page::Conversation && !s.modal() && !s.closing && !(compact && s.details),
                 k,
                 |s, tx| {
-                    if !s.modal() && !s.closing {
+                    if !s.navigation_locked() {
+                        s.leave_dialog();
                         s.page = Page::Conversation;
                         s.details = false;
                         tx.focus_when_shown("composer", false);
@@ -226,12 +243,7 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, k: &Kit) -> El {
                 compact,
                 s.details && s.page == Page::Conversation && !s.modal() && !s.closing,
                 k,
-                |s, _| {
-                    if !s.modal() && !s.closing {
-                        s.page = Page::Conversation;
-                        s.details = !s.details;
-                    }
-                },
+                toggle_details,
             )
             .disabled(locked || s.session.sidebar().is_none()),
         );

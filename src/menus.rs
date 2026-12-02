@@ -10,7 +10,7 @@ use roomkit_tui::{ChoicePicker, protocol::Choice};
 use rune::{El, Icon, ScrollSpec, col, row};
 mod row;
 use row::choice_row;
-use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
 
 /// The host's intent for an individual menu choice. This only affects presentation.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -138,7 +138,8 @@ fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
         .child(filter.grow(1.0).min_w(0.0));
     if let Some(c) = create {
         toolbar = toolbar.child(
-            primary(c.label.trim_start_matches("+ "))
+            Button::new(c.label.trim_start_matches("+ "))
+                .variant(ButtonVariant::Ghost)
                 .icon(&glyphs::PLUS)
                 .help(&c.description)
                 .on_press(activate(command, &c.value, s.dialogs.generation))
@@ -181,7 +182,7 @@ fn menu_header(
     col()
         .w_full()
         .padding(16.0)
-        .gap(14.0)
+        .gap(9.0)
         .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
         .child(
             row()

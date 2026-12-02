@@ -53,6 +53,7 @@ pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str,
             }
             if let Some(prepare) = &s.prepare_removal {
                 let (confirm, result) = prepare(&target);
+                s.leave_dialog();
                 s.error.clear();
                 s.removal = Some(Removal {
                     origin: origin.clone(),

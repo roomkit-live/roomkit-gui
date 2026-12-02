@@ -8,6 +8,7 @@ pub(crate) struct Dialogs {
     pub generation: u64,
     pub hidden: bool,
     pub edits: Vec<TextEdit>,
+    initial_values: Vec<String>,
     pub filter: TextEdit,
     pub open_choice: Option<usize>,
     pub answers: Vec<(BTreeSet<usize>, TextEdit)>,
@@ -19,6 +20,24 @@ pub(crate) struct Dialogs {
 }
 
 impl Dialogs {
+    pub fn new() -> Self {
+        Self {
+            stale: TextEdit::default().secure(),
+            ..Self::default()
+        }
+    }
+
+    pub fn blocks_navigation(&self, session: &Session) -> bool {
+        !self.hidden
+            && (session.panel().is_some()
+                || session.form().is_some_and(|form| {
+                    self.saved_form.is_some()
+                        || self.form_done
+                        || !form.spec().dismiss.is_empty()
+                        || !self.edits.iter().map(|e| &e.text).eq(&self.initial_values)
+                }))
+    }
+
     pub fn active(&self, session: &Session) -> bool {
         !self.hidden
             && (session.panel().is_some() || session.form().is_some() || session.picker().is_some())
@@ -116,9 +135,12 @@ impl Dialogs {
                     _ => TextEdit::new(field.value),
                 })
                 .collect();
+            // The initial text of a secret field is always empty.
+            self.initial_values = self.edits.iter().map(|edit| edit.text.clone()).collect();
         }
         if session.form().is_none() || self.hidden {
             self.edits.clear();
+            self.initial_values.clear();
         }
         let question = session.question().map(|card| card.question());
         if question.map(|q| &q.id) != self.question.as_ref() {
@@ -134,6 +156,7 @@ impl Dialogs {
         self.hidden = true;
         self.open_choice = None;
         self.edits.clear();
+        self.initial_values.clear();
         self.generation = self.generation.wrapping_add(1);
     }
 }

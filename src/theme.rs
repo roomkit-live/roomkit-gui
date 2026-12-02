@@ -58,7 +58,7 @@ impl Brand {
         Self {
             logo: cache.svg(
                 &include_bytes!("../assets/roomkit-logo-for-dark.svg")[..],
-                156.0,
+                340.0,
                 3.0,
             ),
             mark: cache.svg(&include_bytes!("../assets/roomkit-mark.svg")[..], 58.0, 3.0),
@@ -146,7 +146,7 @@ pub fn list_row(
 pub fn primary(label: &str) -> Button {
     Button::new(label)
         .variant(ButtonVariant::Submit)
-        .control_size(ControlSize::ExtraLarge)
+        .control_size(ControlSize::Large)
 }
 
 pub(crate) fn tile(glyph: &'static Icon) -> El {

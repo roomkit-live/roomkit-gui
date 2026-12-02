@@ -26,7 +26,7 @@ pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
         .variant(IconButtonVariant::GhostMuted)
         .label("Refresh conversations")
         .help("Refresh conversations")
-        .disabled(history.pending.is_some() || s.modal() || s.closing)
+        .disabled(history.pending.is_some() || s.navigation_locked())
         .on_press(|s: &mut State| {
             if let Some(history) = &mut s.history {
                 history.refresh();
@@ -50,7 +50,7 @@ pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
         .on_edit(|s: &mut State| &mut s.history_filter)
         .build(k)
         .key("history-search")
-        .disabled(s.modal() || s.closing);
+        .disabled(s.navigation_locked());
     let rows = matching_rows(s, snap, history, k);
     col()
         .w_full()
@@ -123,7 +123,7 @@ fn entry(
 ) -> El {
     let room = snap.conversation.clone();
     let target = id.to_owned();
-    let disabled = s.modal() || s.closing || (!current && !s.can_switch());
+    let disabled = s.navigation_locked() || (!current && !s.can_switch());
     let line = row()
         .w_full()
         .min_w(0.0)
@@ -158,8 +158,7 @@ fn entry(
         .focusable(true)
         .disabled(disabled)
         .on_press_tx(move |s: &mut State, tx| {
-            if s.modal()
-                || s.closing
+            if s.navigation_locked()
                 || !s
                     .session
                     .snapshot()
@@ -168,6 +167,7 @@ fn entry(
                 return;
             }
             if target == room.as_str() {
+                s.leave_dialog();
                 s.page = Page::Conversation;
                 s.details = false;
                 tx.focus_when_shown("composer", false);

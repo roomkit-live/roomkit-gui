@@ -20,6 +20,7 @@ pub(crate) struct State {
     pub session: Session,
     pub kit: rune_kit::Kit,
     pub brand: Option<crate::theme::Brand>,
+    pub app_title: &'static str,
     pub tools: crate::ToolPresentations,
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
@@ -49,16 +50,14 @@ impl Default for State {
             client: None,
             kit: crate::theme::kit(),
             brand: None,
+            app_title: "RoomKit",
             tools: Default::default(),
             choice_roles: None,
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
             drafts: BTreeMap::new(),
             error: String::new(),
-            dialogs: Dialogs {
-                stale: TextEdit::default().secure(),
-                ..Dialogs::default()
-            },
+            dialogs: Dialogs::new(),
             closing: false,
             page: Page::Conversation,
             command_filter: TextEdit::default(),
@@ -229,17 +228,18 @@ impl State {
     }
 
     pub fn can_switch(&self) -> bool {
-        !self.modal()
-            && !self.closing
+        !self.navigation_locked()
             && !self.working()
             && self.history.as_ref().is_some_and(|h| h.switching.is_none())
     }
 
     pub fn switch(&mut self, command: Command) {
-        if self.can_switch() {
-            let request = self.send(command);
+        if self.can_switch()
+            && let Some(request) = self.send(command)
+        {
+            self.leave_dialog();
             if let Some(history) = &mut self.history {
-                history.switching = request;
+                history.switching = Some(request);
             }
         }
     }
@@ -264,11 +264,24 @@ impl State {
         }
     }
 
-    pub fn modal(&self) -> bool {
+    fn needs_decision(&self) -> bool {
         self.removal.is_some()
             || !self.session.permissions().is_empty()
             || self.session.question().is_some()
-            || self.dialogs.active(&self.session)
+    }
+
+    pub fn modal(&self) -> bool {
+        self.needs_decision() || self.dialogs.active(&self.session)
+    }
+
+    pub fn navigation_locked(&self) -> bool {
+        self.closing || self.needs_decision() || self.dialogs.blocks_navigation(&self.session)
+    }
+
+    pub fn leave_dialog(&mut self) {
+        if self.dialogs.active(&self.session) {
+            self.dialogs.dismiss();
+        }
     }
 
     pub fn confirm_close(&mut self) -> bool {

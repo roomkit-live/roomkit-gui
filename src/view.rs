@@ -6,7 +6,7 @@ use crate::{
     theme::*,
 };
 use roomkit_tui::protocol::{Command, Snapshot};
-use rune::{Cx, El, Family, ScrollSpec, TextEdit, TextStyle, col, el, row, text};
+use rune::{Cx, El, Family, ScrollSpec, TextEdit, TextStyle, col, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Markdown, TextInput};
 
 pub(crate) fn button(
@@ -58,9 +58,10 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     cx.foreground(*INK);
     cx.focus_ring(2.0, 2.0, *LIGHT);
     cx.caption_color(*NAVY);
-    let width = cx.window_size().0;
+    let (width, height) = cx.window_size();
     let compact = width < 760.0;
-    let columns = choice_columns(width - navigation::rail_width(compact));
+    let workspace_width = width - navigation::rail_width(compact);
+    let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
     let Some(snap) = s.session.snapshot() else {
         return shell
@@ -105,6 +106,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         mode_menu(s, snap, mode, k)
     } else if s.page == Page::Commands {
         catalogue(s, snap, columns, k)
+    } else if snap.items.is_empty() && !s.working() {
+        crate::welcome::screen(s, snap, workspace_width, height)
     } else {
         conversation(s, snap, k)
     };
@@ -169,34 +172,22 @@ fn header(snap: &Snapshot) -> El {
 
 fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut area = col().grow(1.0).min_h(0.0).min_w(0.0).items_center();
-    let idle_empty = snap.items.is_empty() && !s.working();
-    if idle_empty {
-        let mut intro = col().items_center().gap(14.0);
-        if let Some(brand) = &s.brand {
-            intro = intro.child(brand.image(true, 54.0));
-        }
-        area = area
-            .child(el().grow(1.0))
-            .child(intro.child(heading("Start a conversation")))
-            .child(el().h(24.0));
-    } else {
-        let feed = crate::transcript::transcript(s, snap, k)
+    let feed = crate::transcript::transcript(s, snap, k)
+        .w_full()
+        .max_w(860.0)
+        .gap(14.0)
+        .px(18.0)
+        .py(18.0);
+    area = area.child(
+        col()
+            .key(format!("timeline-{}", snap.conversation.as_str()))
             .w_full()
-            .max_w(860.0)
-            .gap(14.0)
-            .px(18.0)
-            .py(18.0);
-        area = area.child(
-            col()
-                .key(format!("timeline-{}", snap.conversation.as_str()))
-                .w_full()
-                .items_center()
-                .min_h(0.0)
-                .grow(1.0)
-                .scroll(ScrollSpec { stick_bottom: true })
-                .child(feed),
-        );
-    }
+            .items_center()
+            .min_h(0.0)
+            .grow(1.0)
+            .scroll(ScrollSpec { stick_bottom: true })
+            .child(feed),
+    );
     if s.working() {
         area = area.child(
             row()
@@ -211,18 +202,14 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .child(caption("Working…")),
         );
     }
-    area = area.child(
+    area.child(
         col()
             .w_full()
             .max_w(860.0)
             .px(18.0)
             .py(10.0)
             .child(composer(s, snap, k)),
-    );
-    if idle_empty {
-        area = area.child(el().grow(1.0));
-    }
-    area
+    )
 }
 
 /// The title, filter and actions stay visible while the body scrolls.

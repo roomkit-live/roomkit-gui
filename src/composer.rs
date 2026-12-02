@@ -4,15 +4,32 @@ use crate::{
     view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
-use rune::{El, Key, col, el, row};
-use rune_kit::{Kit, TextArea};
+use rune::{Color, El, Key, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Kit, TextArea, glyphs};
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let input = TextArea::new(&s.edit)
+    let field = TextArea::new(&s.edit)
+        .rows(2)
+        .placeholder("Write a message…");
+    let send = primary("Send")
+        .icon(&glyphs::ARROW_RIGHT)
+        .on_press(State::submit)
+        .disabled(!can_send(s))
+        .build(k)
+        .key("send");
+    panel()
+        .child(editor(field, k))
+        .child(actions(s, snap, k).child(send))
+}
+
+pub(super) fn can_send(s: &State) -> bool {
+    !s.edit.text.trim().is_empty() || !s.session.images().is_empty()
+}
+
+pub(super) fn editor(field: TextArea, k: &Kit) -> El {
+    field
         .width(None)
         .label("Message")
-        .placeholder("Write a message…")
-        .rows(2)
         .on_edit(|s: &mut State| &mut s.edit)
         .on_input_paste(paste_image)
         .on_key(|s: &mut State, key, _| {
@@ -24,25 +41,88 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
             }
         })
         .build(k)
-        .key("composer");
-    let mut actions = model_controls(s, snap, k);
+        .key("composer")
+}
+
+fn setting(title: &str, value: &str, display: String, color: Color) -> Button {
+    let label = if value.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title} · {value}")
+    };
+    Button::new(&label)
+        .help(label)
+        .variant(ButtonVariant::Ghost)
+        .label_with(move |font, _| {
+            text(display)
+                .font(font)
+                .color(color)
+                .max_w(180.0)
+                .truncate_middle()
+        })
+}
+
+fn settings(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let mut actions = row().w_full().min_w(0.0).center_y().gap(3.0).flex_wrap();
     if let Some(mode) = &snap.mode {
         let label = mode
             .choices
             .iter()
             .find(|c| c.value == mode.selected)
             .map_or(mode.selected.as_str(), |c| c.label.as_str());
-        actions = actions.child(button(
-            format!("Mode · {label}"),
-            |s| {
-                if !s.modal() && !s.closing {
-                    s.page = Page::Modes;
-                }
-            },
-            k,
-        ));
+        actions = actions.child(
+            setting("Mode", label, format!("[{label}]"), k.c.warning.fg)
+                .on_press(|s: &mut State| {
+                    if !s.modal() && !s.closing {
+                        s.page = Page::Modes;
+                    }
+                })
+                .build(k),
+        );
     }
-    actions = actions.child(el().grow(1.0));
+    host_settings(actions, s, snap, k)
+}
+
+fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let agent = s.session.actor_name(&snap.selected_agent);
+    let model = snap.model.as_ref().map(|m| m.label()).unwrap_or("");
+    let effort = snap
+        .model
+        .as_ref()
+        .and_then(|m| m.effort.as_deref())
+        .unwrap_or("");
+    for (command, title, value, color) in [
+        ("agents", "Agent", agent, *LIGHT),
+        ("model", "Model", model, *CYAN),
+        ("effort", "Effort", effort, *MUTED),
+    ] {
+        let display = if value.is_empty() {
+            title.to_owned()
+        } else if command == "effort" {
+            format!("effort {value}")
+        } else {
+            value.to_owned()
+        };
+        if snap.commands.iter().any(|c| c.name == command) {
+            let room = snap.conversation.clone();
+            let control = setting(title, value, display, color)
+                .on_press(move |s: &mut State| {
+                    if !s.working() && !s.modal() {
+                        crate::navigation::open_host_page(s, &room, command);
+                    }
+                })
+                .build(k)
+                .disabled(s.working());
+            actions = actions.child(control);
+        } else if !value.is_empty() {
+            actions = actions.child(caption(display).color(color).max_w(180.0).truncate_middle());
+        }
+    }
+    actions
+}
+
+pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let mut actions = settings(s, snap, k).child(el().grow(1.0));
     if let Some(run) = s
         .session
         .active_run()
@@ -69,56 +149,6 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
             )
             .disabled(s.session.images_pending()),
         );
-    }
-    actions = actions.child(
-        primary("Send")
-            .icon(&rune_kit::glyphs::ARROW_RIGHT)
-            .on_press(State::submit)
-            .disabled(s.edit.text.trim().is_empty() && s.session.images().is_empty())
-            .build(k)
-            .key("send"),
-    );
-    panel().child(input).child(actions)
-}
-
-fn model_controls(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let mut actions = row().w_full().center_y().gap(8.0).flex_wrap();
-    let model = snap.model.as_ref();
-    for (command, title, value) in [
-        (
-            "model",
-            "Model",
-            model.map(|m| m.display_name.as_deref().unwrap_or(&m.model)),
-        ),
-        ("effort", "Effort", model.and_then(|m| m.effort.as_deref())),
-    ] {
-        if snap.commands.iter().any(|c| c.name == command) {
-            let label = value.map_or_else(|| title.to_owned(), |v| format!("{title} · {v}"));
-            let room = snap.conversation.clone();
-            let control = button(
-                label.clone(),
-                move |s| {
-                    if !s.modal()
-                        && !s.closing
-                        && !s.working()
-                        && s.session.snapshot().is_some_and(|snap| {
-                            snap.conversation == room
-                                && snap.commands.iter().any(|c| c.name == command)
-                        })
-                    {
-                        s.send(invoke(command, ""));
-                    }
-                },
-                k,
-            )
-            .help(label)
-            .disabled(s.working());
-            actions = actions.child(control);
-        } else if command == "model"
-            && let Some(value) = value
-        {
-            actions = actions.child(caption(value));
-        }
     }
     actions
 }

@@ -14,6 +14,7 @@ mod state;
 mod theme;
 mod transcript;
 mod view;
+mod welcome;
 
 pub use history::HistoryLoader;
 pub use menus::{ChoiceRole, ChoiceStyler};
@@ -128,6 +129,7 @@ fn run_window(
         .args([])
         .init(move || {
             let mut state = State::connected(client, observer, tools);
+            state.app_title = title;
             state.prepare_removal = remove;
             state.choice_roles = roles;
             state.history = history.map(history::History::new);

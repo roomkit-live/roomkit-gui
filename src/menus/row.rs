@@ -1,7 +1,7 @@
 use super::{ChoiceRole, Entry};
 use crate::{cards::activate, theme::*};
 use rune::{Color, El, Icon, TextStyle, col, icon, row, text};
-use rune_kit::Kit;
+use rune_kit::{Button, ButtonVariant, Kit};
 
 pub(super) fn choice_row(
     entry: &Entry<'_>,
@@ -20,7 +20,8 @@ pub(super) fn choice_row(
         &c.label
     };
     if entry.role == ChoiceRole::Select {
-        let select = primary(label)
+        let select = Button::new(label)
+            .variant(ButtonVariant::Outline)
             .icon(k.glyph.check)
             .on_press(activate(name, &c.value, generation))
             .build(k)
