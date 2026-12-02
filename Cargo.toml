@@ -5,6 +5,10 @@ edition = "2024"
 rust-version = "1.99"
 description = "A desktop conversation view for RoomKit applications"
 license = "MIT"
+repository = "https://github.com/roomkit-live/roomkit-gui"
+readme = "README.md"
+keywords = ["gui", "desktop", "ai", "chat", "roomkit"]
+categories = ["gui"]
 publish = false
 
 [dependencies]

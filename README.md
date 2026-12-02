@@ -1,46 +1,102 @@
 # RoomKit GUI
 
-A native Rust conversation window for RoomKit applications, built with Rune.
-The application owns its engine, storage, providers, tools and permissions.
-The window receives a bounded in-process client and uses the same session
-projection and command protocol as roomkit-tui.
+**An embeddable desktop conversation window for Rust applications, built with Rune.**
 
-RoomKit Code embeds this library in its desktop edition. Build the application
-there with `make gui` and launch it with `--gui`. Closing the window returns
-control to the host so it can finish its work and release the conversation.
+[![CI](https://github.com/roomkit-live/roomkit-gui/actions/workflows/ci.yml/badge.svg)](https://github.com/roomkit-live/roomkit-gui/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![MSRV: 1.99](https://img.shields.io/badge/MSRV-1.99-orange.svg)](Cargo.toml)
+
+RoomKit GUI lets people talk to an agent, see what its tools are doing and
+decide which actions to allow. The host application owns the engine, models,
+permissions and saved conversations. RoomKit Code embeds the window in its
+desktop edition and uses the same conversation history in the terminal.
+
+![RoomKit Code showing a conversation about a color palette, two expanded file reads and the session details panel](assets/screenshot.png)
 
 ## Window controls
 
-- An empty conversation opens with the RoomKit wordmark, the host's application caption and a centered message field. Its footer opens the available mode, agent, model, effort and command menus. Sending the first message opens the transcript.
-- Enter sends the draft. Shift+Enter adds a line. Paste a clipboard image to attach it.
-- The navigation rail includes a scrollable conversation list when the host supplies a catalogue through `run_with_history`. Search by title, session ID or preview, or start a new conversation. Text drafts stay with their conversation while the window is open. In a narrow window, the Conversations button opens the list. Agents and providers are available when the host offers them.
-- Selecting a conversation preserves its position and the search. Hosts using `run_with_workspace` also supply one-shot deletion tickets. Cancelling drops the ticket. Confirming deletion of the displayed conversation first attaches a blank one using `new fresh`.
-- Model and Effort open the selectors advertised by the host. The activity indicator above the composer counts elapsed time from the observed start of the active run.
-- Hosts can use `Workspace::with_choice_roles` to distinguish configured profiles, creation, selection and deletion in their menus. Catalogues use the available workspace with as many columns as fit. Smaller windows use one column and keep search and creation within reach. The navigation rail can open another catalogue or conversation directly. A form with unsaved edits stays open until Save or Close. Unclassified catalogues use the standard picker.
-- The mode button shows the available interaction modes and their descriptions. Choosing one requests the change from the host.
-- Commands opens a searchable catalogue of host commands. Each entry fills the composer for editing.
-- Your messages appear in boxes. Agent replies appear directly in the transcript. Reasoning appears in smaller italic text. Consecutive tool calls from the same actor and run share an activity row with the current intention and a short output preview. Expand it to inspect each call, its outcome and its styled output.
-- Permission prompts show the proposed arguments. Allow and Deny apply only to the displayed request.
-- Choice lists filter by label or description. Each row opens with a click or a keyboard activation. Forms group each field with its help and keep Save and Close visible while scrolling. Details opens a scrollable inspector with model settings, measured context usage and the host’s actionable status sections. The inspector opens by default beside a started conversation in a wide window. In narrow windows, Details opens it in the full content area.
+| Task | How it works |
+| --- | --- |
+| Start a conversation | The welcome screen shows the host's application caption and a centered composer. Enter sends, Shift+Enter adds a line, and pasting an image attaches it when the host accepts images. |
+| Follow a run | Agent replies stream directly into the transcript. Your messages appear in boxes and reasoning appears in smaller italic text. The working indicator shows elapsed time. Consecutive tool calls from one actor and run share an expandable row with their intention, outcome and output. |
+| Browse history | Search the sidebar by title, session ID or preview. Switching conversations preserves the filter, list order and text drafts. In a narrow window, open **Conversations** from the navigation rail. |
+| Remove a conversation | Hosts can enable permanent deletion with a confirmation. Cancelling drops the deletion ticket. When deleting the displayed conversation, the GUI opens a fresh draft before confirming deletion with the host. |
+| Choose an agent or model | The composer offers the host's mode, agent, model, effort and command controls. **Commands** fills the composer so you can edit before sending. The mode menu describes the available modes and sends your choice to the host. |
+| Manage profiles | Agent and provider catalogues adapt to the window width. Search existing profiles, add one, or change catalogues from the navigation rail. Forms keep unsaved edits until you save or close them. |
+| Inspect a session | **Details** shows model settings, measured context usage and actions supplied by the host. It opens beside a started conversation in a wide window and can be opened full-width in a narrow one. |
+| Answer a permission request | The prompt shows the proposed arguments. **Allow** and **Deny** apply to the displayed request. |
 
-The embedded SVGs and palette come from [RoomKit media](https://github.com/roomkit-live/roomkit-media). The original artwork license is in [assets/LICENSE](assets/LICENSE).
+## Use it in a Rust application
+
+The library is distributed through Git. Pin both dependencies to compatible
+revisions so that your host and the window use the same Rust types.
+
+```toml
+[dependencies]
+roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "bd967c7b0e94f17e0d1441a5160c14a311c66268" }
+roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "a9b0e0d30e86849d1e51e96258351e13b88b1e25" }
+```
+
+Copy the `[patch.crates-io]` section from the GUI manifest at the chosen
+revision into your application's **workspace root**. Cargo reads those
+overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/bd967c7b0e94f17e0d1441a5160c14a311c66268/Cargo.toml)
+
+Create a bounded connection with `roomkit_tui::connection`. Service its
+`Host` endpoint on your application's thread or runtime, publish an initial
+`Event::Snapshot`, and pass the `Client` to the GUI on the main thread.
+
+```rust
+use roomkit_tui::{Client, SessionObserver};
+
+fn open_window(client: Client, observer: SessionObserver) -> std::io::Result<()> {
+    roomkit_gui::run("My assistant", client, observer, Default::default())
+}
+```
+
+The host receives user requests and publishes the resulting events. Closing
+the window returns control to the application, which can finish its work and
+release the conversation. Choose the entry point for the controls you supply.
+
+| Entry point | Host integration |
+| --- | --- |
+| `run` | A connected conversation, session observer and optional tool presentations supplied in the renderer map. |
+| `run_with_history` | Adds a searchable catalogue supplied by a nonblocking history loader. Selecting an entry requests `resume`. |
+| `run_with_workspace` | Also accepts a host callback for confirmed deletion. The host checks access and removes the data. |
+| `Workspace::with_choice_roles` | Lets the host distinguish existing profiles, creation, selection and deletion in catalogues. Other choices use the standard picker. |
+
+## Crate layout
+
+This repository contains one library crate. Its public API is in
+[src/lib.rs](src/lib.rs). The conversation view, composer, history, menus,
+forms and details panel are internal modules.
+
+RoomKit TUI maintains separate crates for the protocol, in-process transport,
+terminal frontend and engine adapter. The GUI uses the `Session` projection
+and tool presentations from `roomkit-tui`, along with its re-exports of the
+protocol and transport. Both views can consume the same events and send the
+same requests. [RoomKit TUI crate layout](https://github.com/roomkit-live/roomkit-tui#crates)
 
 ## Development
 
-Use the toolchain pinned in `rust-toolchain.toml`. Cargo fetches immutable
-revisions of Rune and roomkit-tui. The consuming workspace needs the Rune
-platform overrides listed in this manifest. On Linux, use a Wayland or X11
-display and a working graphics driver to run the native window.
+Clone the repository and run the library tests. Rustup selects the pinned
+toolchain. Tests run without a display, model or credentials. On Linux, install
+the native build dependencies listed in the [contributing guide](CONTRIBUTING.md).
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+git clone https://github.com/roomkit-live/roomkit-gui
+cd roomkit-gui
 cargo test --locked
+cargo doc --locked --no-deps --open
 ```
 
+For a RoomKit Code checkout that includes the desktop edition, run `make gui`
+there and launch `./desktop/target/debug/roomkit-code --gui /path/to/project`.
+On Linux the window uses X11 or Wayland and a working graphics driver.
 
-The pinned Linux stack currently carries four RustSec maintenance advisories.
-Wayland title rendering pulls in `ttf-parser` (RUSTSEC-2026-0192). Native
-D-Bus and accessibility integrations use the standalone `zbus_names`,
-`zvariant` and `zvariant_derive` crates (RUSTSEC-2026-0371, 0370 and 0372).
-The latter moved into zbus 6. Track these dependencies when updating Rune.
+See the [changelog](CHANGELOG.md) for changes, the [contributing guide](CONTRIBUTING.md)
+for local checks, the [security policy](SECURITY.md) for private reports and the
+[code of conduct](CODE_OF_CONDUCT.md) for community guidelines.
+
+RoomKit GUI is [MIT licensed](LICENSE). The embedded artwork and palette come
+from [RoomKit Media](https://github.com/roomkit-live/roomkit-media). The original
+artwork license is included in [assets/LICENSE](assets/LICENSE).
