@@ -8,6 +8,7 @@ mod history;
 mod menus;
 mod navigation;
 mod questions;
+mod recipients;
 mod removal;
 mod sidebar;
 mod state;

@@ -40,7 +40,9 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .build(k),
         );
     }
-    composer.child(editor(field, k)).child(footer.child(send))
+    crate::recipients::with_choices(composer, s, k)
+        .child(editor(field, k))
+        .child(footer.child(send))
 }
 
 pub(super) fn can_send(s: &State) -> bool {
@@ -75,6 +77,7 @@ pub(super) fn editor(field: TextArea, k: &Kit) -> El {
             }
         })
         .build(k)
+        .on_key_preview(crate::recipients::key)
         .key("composer")
 }
 

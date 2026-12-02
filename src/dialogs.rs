@@ -135,6 +135,11 @@ impl Dialogs {
                     _ => TextEdit::new(field.value),
                 })
                 .collect();
+            if form.command == "message"
+                && let [body] = self.edits.as_mut_slice()
+            {
+                body.focused = true;
+            }
             // The initial text of a secret field is always empty.
             self.initial_values = self.edits.iter().map(|edit| edit.text.clone()).collect();
         }

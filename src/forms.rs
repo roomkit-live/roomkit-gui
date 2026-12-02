@@ -29,17 +29,30 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, k: &Kit) -> El {
         .center_y()
         .gap(8.0)
         .child(
-            primary("Save")
-                .on_press(move |s: &mut State| {
-                    if visible(s, generation) {
-                        save_form(s);
-                    }
-                })
-                .build(k)
-                .disabled(busy),
+            primary(if spec.command == "message" {
+                "Send"
+            } else {
+                "Save"
+            })
+            .on_press(move |s: &mut State| {
+                if visible(s, generation) {
+                    save_form(s);
+                }
+            })
+            .build(k)
+            .disabled(busy),
         )
         .child(dismiss(&spec.command, cancel, generation, k).disabled(busy && cancel.is_none()));
-    sheet(&spec.title, None, fields, actions)
+    sheet(&spec.title, None, fields, actions).on_key_preview(move |s: &mut State, key, _| {
+        let save = key.is_command('s')
+            || (key.mods.ctrl
+                && matches!(&key.key, rune::Key::Text(t) if t.eq_ignore_ascii_case("s")));
+        if save && !key.mods.shift && !key.mods.alt && visible(s, generation) {
+            save_form(s);
+            return true;
+        }
+        false
+    })
 }
 
 fn field_view(s: &State, field: &FormField, edit: &TextEdit, index: usize, k: &Kit) -> El {

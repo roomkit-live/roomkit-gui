@@ -1,3 +1,4 @@
+mod choices;
 mod steering;
 
 use crate::dialogs::Dialogs;
@@ -99,8 +100,7 @@ impl State {
     pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
         let room_before = self.session.snapshot().map(|s| s.conversation.clone());
         let had_modal = self.modal();
-        self.sync_input();
-        let mut changed = false;
+        let mut changed = self.sync_input();
         let mut delay = Duration::from_millis(40);
         for _ in 0..128 {
             let Some(client) = self.client.as_ref() else {
@@ -127,6 +127,7 @@ impl State {
             changed |= history.poll(room);
         }
         changed |= crate::removal::poll(self);
+        changed |= self.request_choices();
         changed |= self.advance_send_now();
         changed |= self.tick_working_clock();
         if let Some(snap) = self.session.snapshot()
@@ -277,14 +278,12 @@ impl State {
             self.error = "Message exceeds the 64 KiB limit.".into();
             return;
         }
-        self.session.set_draft(&self.edit.text);
+        if let Some(menu) = self.composer_choices() {
+            self.choose_argument(menu.selected());
+            return;
+        }
         match self.session.input_command() {
-            Ok(command) => {
-                if let Some(id) = self.send(command) {
-                    self.submitted = Some((id, self.edit.text.clone()));
-                    self.page = Page::Conversation;
-                }
-            }
+            Ok(command) => self.submit_command(command),
             Err(error) => self.error = error.to_string(),
         }
     }

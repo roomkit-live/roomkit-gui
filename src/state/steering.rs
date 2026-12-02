@@ -1,11 +1,13 @@
 use super::State;
 
 impl State {
-    pub(super) fn sync_input(&mut self) {
-        if self.session.draft() != self.edit.text {
-            self.session.keep_draft();
-            self.session.set_draft(&self.edit.text);
+    pub(crate) fn sync_input(&mut self) -> bool {
+        if self.session.draft() == self.edit.text {
+            return false;
         }
+        self.session.keep_draft();
+        self.session.set_draft(&self.edit.text);
+        true
     }
 
     pub(crate) fn can_send_now(&self) -> bool {
