@@ -6,7 +6,7 @@ use crate::{
     view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
-use rune::{Align, Color, El, Icon, Key, Tx, col, el, icon, row, text};
+use rune::{Align, Color, El, Icon, Key, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea};
 
 static RETURN: Icon = Icon {
@@ -222,7 +222,40 @@ pub(super) enum Toolbar {
 }
 
 impl Toolbar {
-    fn setting(self, title: &str, value: &str, display: String, color: Color) -> Button {
+    fn field(self, title: &str, display: String, font: TextStyle, accent: Color) -> El {
+        let (font, ink) = match (self, title) {
+            (Self::Welcome, _) => (font, accent),
+            (_, "Mode") => (
+                TextStyle {
+                    weight: 550.0,
+                    ..font
+                }
+                .tracking(0.55),
+                *MUTED,
+            ),
+            (_, "Agent") => (
+                TextStyle {
+                    weight: 600.0,
+                    ..font
+                },
+                *INK,
+            ),
+            (_, "Model") => (font.mono(), MUTED.mix(*INK, 0.35)),
+            _ => (font, MUTED.mix(*SLATE, 0.3)),
+        };
+        if self == Self::Conversation && title == "Effort" {
+            return icon(&EFFORT, 15.0).color(ink);
+        }
+        text(display)
+            .min_w(0.0)
+            .shrink()
+            .font(font)
+            .color(ink)
+            .max_w(if self == Self::Settings { 440.0 } else { 180.0 })
+            .truncate_middle()
+    }
+
+    fn setting(self, title: &'static str, value: &str, display: String, accent: Color) -> Button {
         let label = if value.is_empty() {
             title.to_owned()
         } else {
@@ -233,29 +266,14 @@ impl Toolbar {
         } else {
             display
         };
-        let gauge = self == Self::Conversation && title == "Effort";
         let button = Button::new(&label).help(label);
-        let (button, color) = match self {
-            Self::Welcome | Self::Settings => (button.variant(ButtonVariant::Ghost), color),
-            Self::Conversation => (
-                button
-                    .variant(ButtonVariant::GhostMuted)
-                    .control_size(ControlSize::Small),
-                *MUTED,
-            ),
+        let button = match self {
+            Self::Welcome | Self::Settings => button.variant(ButtonVariant::Ghost),
+            Self::Conversation => button
+                .variant(ButtonVariant::GhostMuted)
+                .control_size(ControlSize::Small),
         };
-        button.label_with(move |font, _| {
-            if gauge {
-                return icon(&EFFORT, 15.0).color(color);
-            }
-            text(display)
-                .min_w(0.0)
-                .shrink()
-                .font(font)
-                .color(color)
-                .max_w(if self == Self::Settings { 440.0 } else { 180.0 })
-                .truncate_middle()
-        })
+        button.label_with(move |font, _| self.field(title, display, font, accent))
     }
 }
 
@@ -279,10 +297,10 @@ pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El
                 .setting(
                     "Mode",
                     label,
-                    if style == Toolbar::Welcome {
-                        format!("[{label}]")
-                    } else {
-                        label.to_owned()
+                    match style {
+                        Toolbar::Welcome => format!("[{label}]"),
+                        Toolbar::Conversation => label.to_uppercase(),
+                        Toolbar::Settings => label.to_owned(),
                     },
                     k.c.warning.fg,
                 )
@@ -338,24 +356,15 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: To
             actions = actions.child(control);
         } else if !value.is_empty() {
             let label = format!("{title} · {value}");
-            let field = if style == Toolbar::Conversation && command == "effort" {
-                icon(&EFFORT, 15.0).color(*MUTED).role("img").label(&label)
+            let display = if style == Toolbar::Settings {
+                label.clone()
             } else {
-                let display = if style == Toolbar::Settings {
-                    label.clone()
-                } else {
-                    display
-                };
-                caption(display)
-                    .color(if style == Toolbar::Welcome {
-                        color
-                    } else {
-                        *MUTED
-                    })
-                    .min_w(0.0)
-                    .max_w(180.0)
-                    .truncate_middle()
+                display
             };
+            let mut field = style.field(title, display, TextStyle::new(12.0, 450.0), color);
+            if style == Toolbar::Conversation && command == "effort" {
+                field = field.role("img").label(&label);
+            }
             actions = actions.child(field.help(label));
         }
     }
