@@ -18,7 +18,8 @@ desktop edition and uses the same conversation history in the terminal.
 In a conversation, the reply field grows from one to six lines with the draft,
 then scrolls. The reply toolbar groups conversation settings on the left and
 voice controls on the right. The toolbar stays on one line with the AI reminder in the center.
-The gauge opens the effort picker. In a narrow window, **Conversation settings**
+The welcome and reply toolbars share the same colors for mode, agent and model.
+On both toolbars, the gauge shows the reasoning effort on hover and opens the host's effort picker when available. In a narrow window, **Conversation settings**
 groups the mode, agent, model and effort controls. When the host offers `/voice`, the waveform starts a call and
 the chevron opens voice settings. Ctrl+G starts or ends a call. Five small bars
 move during speech and hold still with reduced motion. Live captions

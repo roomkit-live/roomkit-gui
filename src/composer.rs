@@ -223,34 +223,14 @@ pub(super) enum Toolbar {
 
 impl Toolbar {
     fn field(self, title: &str, display: String, font: TextStyle, accent: Color) -> El {
-        let (font, ink) = match (self, title) {
-            (Self::Welcome, _) => (font, accent),
-            (_, "Mode") => (
-                TextStyle {
-                    weight: 550.0,
-                    ..font
-                }
-                .tracking(0.55),
-                *MUTED,
-            ),
-            (_, "Agent") => (
-                TextStyle {
-                    weight: 600.0,
-                    ..font
-                },
-                *INK,
-            ),
-            (_, "Model") => (font.mono(), MUTED.mix(*INK, 0.35)),
-            _ => (font, MUTED.mix(*SLATE, 0.3)),
-        };
-        if self == Self::Conversation && title == "Effort" {
-            return icon(&EFFORT, 15.0).color(ink);
+        if self != Self::Settings && title == "Effort" {
+            return icon(&EFFORT, 15.0).color(accent);
         }
         text(display)
             .min_w(0.0)
             .shrink()
             .font(font)
-            .color(ink)
+            .color(accent)
             .max_w(if self == Self::Settings { 440.0 } else { 180.0 })
             .truncate_middle()
     }
@@ -294,16 +274,7 @@ pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El
             .map_or(mode.selected.as_str(), |c| c.label.as_str());
         actions = actions.child(
             style
-                .setting(
-                    "Mode",
-                    label,
-                    match style {
-                        Toolbar::Welcome => format!("[{label}]"),
-                        Toolbar::Conversation => label.to_uppercase(),
-                        Toolbar::Settings => label.to_owned(),
-                    },
-                    k.c.warning.fg,
-                )
+                .setting("Mode", label, format!("[{label}]"), k.c.warning.fg)
                 .on_press(|s: &mut State| {
                     if !s.modal() && !s.closing {
                         s.page = Page::Modes;
@@ -333,13 +304,7 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: To
         ("model", "Model", model, *CYAN),
         ("effort", "Effort", effort, *MUTED),
     ] {
-        let display = if value.is_empty() {
-            title.to_owned()
-        } else if command == "effort" {
-            format!("effort {value}")
-        } else {
-            value.to_owned()
-        };
+        let display = if value.is_empty() { title } else { value }.to_owned();
         if snap.commands.iter().any(|c| c.name == command) {
             let room = snap.conversation.clone();
             let control = style
@@ -362,7 +327,7 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: To
                 display
             };
             let mut field = style.field(title, display, TextStyle::new(12.0, 450.0), color);
-            if style == Toolbar::Conversation && command == "effort" {
+            if style != Toolbar::Settings && command == "effort" {
                 field = field.role("img").label(&label);
             }
             actions = actions.child(field.help(label));

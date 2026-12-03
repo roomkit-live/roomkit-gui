@@ -151,6 +151,42 @@ fn reply_field_grows_with_wrapping_and_returns_to_one_line() {
 }
 
 #[test]
+fn welcome_effort_gauge_exposes_the_budget_with_or_without_a_picker() {
+    use roomkit_tui::protocol::ModelInfo;
+
+    for (has_picker, role) in [(false, "img"), (true, "button")] {
+        let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Llama"));
+        snap.model = Some(ModelInfo::new("local", "model").with_effort("2048 tokens"));
+        if has_picker {
+            snap.commands.push(CommandSpec::new("effort", "Effort"));
+        }
+        let (s, host) = state(snap);
+        let mut rt = Runtime::new(s, crate::view::window, (1000., 740.), Env::new(true, 1.));
+        rt.frame(0.);
+        let elements = rt.elements();
+        let gauge = elements
+            .iter()
+            .find(|e| e.role == role && e.label.as_deref() == Some("Effort · 2048 tokens"))
+            .unwrap();
+        assert!(
+            !elements
+                .iter()
+                .any(|e| e.text.as_deref().is_some_and(|t| t.contains("2048")))
+        );
+        if has_picker {
+            let [x, y, w, h] = gauge.rect;
+            rt.pointer_down(x + w / 2., y + h / 2.);
+            rt.pointer_up(x + w / 2., y + h / 2.);
+            rt.frame(0.);
+            assert_eq!(
+                host.try_recv().unwrap().command,
+                crate::view::invoke("effort", "")
+            );
+        }
+    }
+}
+
+#[test]
 fn reply_toolbar_centers_the_note_and_keeps_voice_and_settings_apart() {
     use roomkit_tui::protocol::{BackgroundStatus, Choice, ModeState, ModelInfo};
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Llama"));
