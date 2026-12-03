@@ -86,7 +86,7 @@ impl<'a> Group<'a> {
             .session
             .tool_expanded(self.actor, self.run, &self.first.id);
         let current = self.current();
-        let action = intent(s, current);
+        let action = activity_label(s, current, true);
         let (indicator, outcome) = self.outcome(current);
         let header = header(&action, &outcome, indicator, expanded, k);
         let (room, actor, run, id) = (
@@ -141,7 +141,7 @@ impl<'a> Group<'a> {
             }
         }
         if !self.rest.is_empty() {
-            let action = intent(s, call);
+            let action = activity_label(s, call, false);
             if action != call.name {
                 label.push_str(&format!(" · {action}"));
             }
@@ -154,7 +154,7 @@ impl<'a> Group<'a> {
     }
 }
 
-fn intent(s: &State, call: &ToolCall) -> String {
+fn activity_label(s: &State, call: &ToolCall, include_name: bool) -> String {
     fn label(value: &str) -> Option<String> {
         roomkit_tui::render::sanitize(value)
             .lines()
@@ -165,6 +165,13 @@ fn intent(s: &State, call: &ToolCall) -> String {
     call.intent
         .as_deref()
         .and_then(label)
+        .map(|intent| {
+            if include_name {
+                format!("{} · {intent}", roomkit_tui::render::sanitize(&call.name))
+            } else {
+                intent
+            }
+        })
         .or_else(|| label(&s.tools.get(call.name.as_str())?.activity(call)?))
         .unwrap_or_else(|| roomkit_tui::render::sanitize(&call.name))
 }
@@ -244,6 +251,25 @@ mod tests {
         };
         let group = Group::collect(actor, run, call, &mut iter);
         (group, iter.count())
+    }
+
+    #[test]
+    fn the_activity_header_names_the_tool_before_its_public_intention() {
+        let state = State::default();
+        let call = ToolCall::new("id", "shell", Default::default(), ToolState::Running)
+            .with_intent("Inspect the workspace");
+        assert_eq!(
+            activity_label(&state, &call, true),
+            "shell · Inspect the workspace"
+        );
+        assert_eq!(
+            activity_label(&state, &call, false),
+            "Inspect the workspace"
+        );
+        assert_eq!(
+            activity_label(&state, &call.with_intent("  "), true),
+            "shell"
+        );
     }
 
     #[test]
