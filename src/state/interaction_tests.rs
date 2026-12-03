@@ -114,6 +114,97 @@ fn native_voice_controls_keep_the_typed_draft_and_follow_the_host() {
 }
 
 #[test]
+fn reply_field_grows_with_wrapping_and_returns_to_one_line() {
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.items
+        .push(Item::Message(Message::new("first", "agent", "Hello")));
+    snap.commands.push(CommandSpec::new("voice", "Voice"));
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (520., 740.), Env::new(true, 1.));
+    rt.frame(0.);
+    let height = |rt: &Runtime<State>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("composer"))
+            .unwrap()
+            .target[3]
+    };
+    let one = height(&rt);
+    assert!(one < 44.);
+    assert!(rt.find("voice-start").unwrap().1 > rt.find("send").unwrap().1);
+    let mut draft = |value: &str| {
+        rt.state.edit.replace_text(value);
+        rt.invalidate();
+        rt.frame(0.);
+        height(&rt)
+    };
+    let two = draft("First line\nSecond line");
+    assert!(two > one + 8.);
+    assert!(draft(&"words ".repeat(25)) > one);
+    let six = draft(&["line"; 6].join("\n"));
+    assert!((six - (one + 5. * (two - one))).abs() < 1.);
+    assert_eq!(draft(&"w".repeat(1500)), six);
+    assert_eq!(draft(""), one);
+}
+
+#[test]
+fn voice_wave_animates_only_during_speech_and_respects_reduced_motion() {
+    use roomkit_tui::protocol::BackgroundStatus;
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.items
+        .push(Item::Message(Message::new("first", "agent", "Hello")));
+    snap.commands.push(CommandSpec::new("voice", "Voice"));
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (760., 740.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(false);
+    let change = |rt: &mut Runtime<State>, label: Option<&str>| {
+        rt.state.apply(Event::BackgroundChanged {
+            conversation: "room".into(),
+            status: label.map(|v| BackgroundStatus::new(v, "voice", "stop")),
+        });
+        rt.invalidate();
+        for _ in 0..50 {
+            rt.frame(1. / 60.);
+        }
+    };
+    let scales = |rt: &Runtime<State>| {
+        let elements = rt.elements();
+        let parent = elements
+            .iter()
+            .position(|e| e.key.as_deref() == Some("voice-wave") && !e.exiting)
+            .unwrap();
+        elements
+            .iter()
+            .filter(|e| e.parent == Some(parent))
+            .map(|e| e.scale)
+            .collect::<Vec<_>>()
+    };
+    for (label, moves) in [
+        ("Mic · connecting", false),
+        ("Mic › ", true),
+        ("Mic · listening", false),
+        ("GPT-Live · speaking", true),
+    ] {
+        change(&mut rt, Some(label));
+        let before = scales(&rt);
+        assert_eq!(before.len(), 5);
+        for _ in 0..12 {
+            rt.frame(1. / 60.);
+        }
+        assert_eq!(before != scales(&rt), moves, "{label}");
+    }
+    rt.set_system_reduced_motion(true);
+    change(&mut rt, Some("Mic › live words"));
+    let before = scales(&rt);
+    for _ in 0..12 {
+        rt.frame(1. / 60.);
+    }
+    assert_eq!(before, scales(&rt));
+    change(&mut rt, None);
+    assert!(rt.find("voice-wave").is_none());
+}
+
+#[test]
 fn composer_identifies_each_staged_image_by_its_dimensions() {
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
     snap.can_attach_images = true;

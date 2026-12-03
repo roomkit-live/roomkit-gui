@@ -15,8 +15,10 @@ desktop edition and uses the same conversation history in the terminal.
 
 ## Window controls
 
-When the host offers `/voice`, the microphone beside the message field starts a
-call and the arrow opens voice settings. Ctrl+G starts or ends a call. Live captions
+In a conversation, the reply field grows from one to six lines with the draft,
+then scrolls. When the host offers `/voice`, the toolbar below the reply field
+includes the microphone and voice settings. Ctrl+G starts or ends a call. Five
+small bars move during speech and hold still with reduced motion. Live captions
 and typed drafts share the composer. Played replies carry a waveform in the conversation.
 
 | Task | How it works |

@@ -6,24 +6,43 @@ use crate::{
     view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
-use rune::{Color, El, Key, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, Kit, TextArea, glyphs};
+use rune::{Color, El, Icon, Key, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea};
+
+static RETURN: Icon = Icon {
+    name: "roomkit-reply-send",
+    view: 20.0,
+    body: r#"<path d="M17 5v3a3 3 0 0 1-3 3H4m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let mut field = TextArea::new(&s.edit)
-        .rows(2)
-        .placeholder("Write a message…");
-    if let Some(voice) = crate::voice::controls(s, snap, k) {
-        field = field.trailing(voice);
-    }
-    let send = primary("Send")
-        .icon(&glyphs::ARROW_RIGHT)
+    let send = IconButton::new(&RETURN)
+        .label("Send")
+        .help("Send message (Enter)")
+        .variant(IconButtonVariant::GhostMuted)
         .on_press(State::submit)
         .disabled(!can_send(s) || s.session.sends_after_interruption())
         .build(k)
         .key("send");
-    let mut footer = actions(s, snap, k);
-    let mut composer = panel();
+    let field = TextArea::new(&s.edit)
+        .plain()
+        .auto_grow(1, 6)
+        .wrap_anywhere()
+        .scroll_bar(true)
+        .placeholder("Reply…");
+    let input = row()
+        .w_full()
+        .min_w(0.0)
+        .center_y()
+        .px(6.0)
+        .py(2.0)
+        .radius(14.0)
+        .fill(*SLATE)
+        .border(1.0, *LINE)
+        .child(editor(s, field, k).grow(1.0).min_w(0.0))
+        .child(send);
+    let mut footer = actions(s, snap, k, Toolbar::Conversation);
+    let mut composer = col().w_full().min_w(0.0).gap(4.0);
     if s.session.sends_after_interruption() {
         composer = composer.child(caption(
             "Waiting for the current work to stop · Esc to cancel",
@@ -46,8 +65,8 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
         );
     }
     input::with_choices(composer, s, k)
-        .child(editor(s, field, k))
-        .child(footer.child(send))
+        .child(input)
+        .child(footer)
 }
 
 pub(super) fn can_send(s: &State) -> bool {
@@ -129,26 +148,47 @@ fn editor_field(field: TextArea, k: &Kit) -> El {
         .key("composer")
 }
 
-fn setting(title: &str, value: &str, display: String, color: Color) -> Button {
-    let label = if value.is_empty() {
-        title.to_owned()
-    } else {
-        format!("{title} · {value}")
-    };
-    Button::new(&label)
-        .help(label)
-        .variant(ButtonVariant::Ghost)
-        .label_with(move |font, _| {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Toolbar {
+    Welcome,
+    Conversation,
+}
+
+impl Toolbar {
+    fn setting(self, title: &str, value: &str, display: String, color: Color) -> Button {
+        let label = if value.is_empty() {
+            title.to_owned()
+        } else {
+            format!("{title} · {value}")
+        };
+        let button = Button::new(&label).help(label);
+        let (button, color) = match self {
+            Self::Welcome => (button.variant(ButtonVariant::Ghost), color),
+            Self::Conversation => (
+                button
+                    .variant(ButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small),
+                *MUTED,
+            ),
+        };
+        button.label_with(move |font, _| {
             text(display)
                 .font(font)
                 .color(color)
                 .max_w(180.0)
                 .truncate_middle()
         })
+    }
 }
 
-fn settings(s: &State, snap: &Snapshot, k: &Kit) -> El {
+pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El {
     let mut actions = row().w_full().min_w(0.0).center_y().gap(3.0).flex_wrap();
+    if style == Toolbar::Conversation {
+        if let Some(voice) = crate::voice::controls(s, snap, k) {
+            actions = actions.child(voice);
+        }
+        actions = actions.child(el().grow(1.0));
+    }
     if let Some(mode) = &snap.mode {
         let label = mode
             .choices
@@ -156,7 +196,17 @@ fn settings(s: &State, snap: &Snapshot, k: &Kit) -> El {
             .find(|c| c.value == mode.selected)
             .map_or(mode.selected.as_str(), |c| c.label.as_str());
         actions = actions.child(
-            setting("Mode", label, format!("[{label}]"), k.c.warning.fg)
+            style
+                .setting(
+                    "Mode",
+                    label,
+                    if style == Toolbar::Welcome {
+                        format!("[{label}]")
+                    } else {
+                        label.to_owned()
+                    },
+                    k.c.warning.fg,
+                )
                 .on_press(|s: &mut State| {
                     if !s.modal() && !s.closing {
                         s.page = Page::Modes;
@@ -165,10 +215,16 @@ fn settings(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .build(k),
         );
     }
-    host_settings(actions, s, snap, k)
+    let actions = host_settings(actions, s, snap, k, style);
+    let actions = if style == Toolbar::Welcome {
+        actions.child(el().grow(1.0))
+    } else {
+        actions
+    };
+    work_actions(actions, s, snap, k)
 }
 
-fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
+fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El {
     let agent = s.session.actor_name(&snap.selected_agent);
     let model = snap.model.as_ref().map(|m| m.label()).unwrap_or("");
     let effort = snap
@@ -190,7 +246,8 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
         };
         if snap.commands.iter().any(|c| c.name == command) {
             let room = snap.conversation.clone();
-            let control = setting(title, value, display, color)
+            let control = style
+                .setting(title, value, display, color)
                 .on_press(move |s: &mut State| {
                     if !s.working() && !s.modal() {
                         crate::navigation::open_host_page(s, &room, command);
@@ -200,14 +257,22 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .disabled(s.working());
             actions = actions.child(control);
         } else if !value.is_empty() {
-            actions = actions.child(caption(display).color(color).max_w(180.0).truncate_middle());
+            actions = actions.child(
+                caption(display)
+                    .color(if style == Toolbar::Welcome {
+                        color
+                    } else {
+                        *MUTED
+                    })
+                    .max_w(180.0)
+                    .truncate_middle(),
+            );
         }
     }
     actions
 }
 
-pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let mut actions = settings(s, snap, k).child(el().grow(1.0));
+fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
     if let Some(run) = s
         .session
         .active_run()

@@ -100,7 +100,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .w_full()
             .center_y()
             .child(band.grow(1.0).min_w(0.0))
-            .child(crate::voice::end_button(snap, k));
+            .child(crate::voice::end_button(s, snap, k));
     }
     let mut main = col().grow(1.0).min_w(0.0).h_full().child(band);
     let mut space = if s.closing {
