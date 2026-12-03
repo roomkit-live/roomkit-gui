@@ -131,7 +131,10 @@ fn reply_field_grows_with_wrapping_and_returns_to_one_line() {
     };
     let one = height(&rt);
     assert!(one < 44.);
-    assert!(rt.find("voice-start").unwrap().1 > rt.find("send").unwrap().1);
+    let (wave_x, wave_y) = rt.find("voice-start").unwrap();
+    let (send_x, send_y) = rt.find("send").unwrap();
+    assert!(wave_y > send_y && (wave_x - send_x).abs() < 12.);
+    assert!(rt.find("voice-settings").unwrap().0 < wave_x);
     let mut draft = |value: &str| {
         rt.state.edit.replace_text(value);
         rt.invalidate();

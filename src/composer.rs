@@ -64,6 +64,9 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .build(k),
         );
     }
+    if let Some(voice) = crate::voice::controls(s, snap, k) {
+        footer = footer.child(voice);
+    }
     input::with_choices(composer, s, k)
         .child(input)
         .child(footer)
@@ -184,10 +187,7 @@ impl Toolbar {
 pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El {
     let mut actions = row().w_full().min_w(0.0).center_y().gap(3.0).flex_wrap();
     if style == Toolbar::Conversation {
-        if let Some(voice) = crate::voice::controls(s, snap, k) {
-            actions = actions.child(voice);
-        }
-        actions = actions.child(el().grow(1.0));
+        actions = actions.justify_end();
     }
     if let Some(mode) = &snap.mode {
         let label = mode

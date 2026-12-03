@@ -17,7 +17,8 @@ desktop edition and uses the same conversation history in the terminal.
 
 In a conversation, the reply field grows from one to six lines with the draft,
 then scrolls. When the host offers `/voice`, the toolbar below the reply field
-includes the microphone and voice settings. Ctrl+G starts or ends a call. Five
+places the waveform call button at the far right. The chevron beside it opens
+voice settings. Ctrl+G starts or ends a call. Five
 small bars move during speech and hold still with reduced motion. Live captions
 and typed drafts share the composer. Played replies carry a waveform in the conversation.
 

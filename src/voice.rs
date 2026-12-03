@@ -84,8 +84,8 @@ pub(crate) fn end_button(s: &State, snap: &Snapshot, k: &Kit) -> El {
             row()
                 .center_y()
                 .gap(5.0)
-                .child(waveform(speaking, if speaking { *LIGHT } else { ink }))
                 .child(text("End voice").font(font).color(ink))
+                .child(waveform(speaking, if speaking { *LIGHT } else { ink }))
         })
         .help("End voice (Ctrl+G)")
         .on_press(move |s: &mut State| {
@@ -101,52 +101,49 @@ pub(crate) fn controls(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
     if !offered(snap) {
         return None;
     }
-    let mut group = row().center_y().gap(2.0);
     let room = snap.conversation.clone();
-    if let Some(active) = status(s) {
+    let settings = IconButton::new(&glyphs::CHEVRON_DOWN)
+        .label("Voice settings")
+        .help("Voice agent, microphone and speaker")
+        .variant(IconButtonVariant::GhostMuted)
+        .on_press(move |s: &mut State| {
+            if !s.modal()
+                && !s.closing
+                && s.session.snapshot().is_some_and(|v| v.conversation == room)
+            {
+                s.send(invoke("voice", "settings"));
+            }
+        })
+        .build(k)
+        .key("voice-settings");
+
+    let mut group = row().center_y().gap(2.0);
+    let call = if let Some(active) = status(s) {
         let label = match active.label.as_str() {
             "Mic · connecting" => "Connecting…",
             "Mic · listening" => "Listening",
             s if s.starts_with("Mic › ") => "You are speaking",
             other => other,
         };
-        group = group.child(caption(label)).child(end_button(s, snap, k));
+        group = group.child(caption(label));
+        end_button(s, snap, k)
     } else {
-        group = group.child(
-            IconButton::new(&glyphs::MIC)
-                .label("Start voice")
-                .help("Start voice (Ctrl+G)")
-                .variant(IconButtonVariant::Ghost)
-                .on_press_tx(move |s: &mut State, tx| {
-                    if !s.modal()
-                        && !s.closing
-                        && s.session.snapshot().is_some_and(|v| v.conversation == room)
-                    {
-                        s.send(invoke("voice", "start"));
-                        tx.focus_when_shown("composer", false);
-                    }
-                })
-                .build(k)
-                .key("voice-start"),
-        );
-    }
-    let room = snap.conversation.clone();
-    Some(
-        group.child(
-            IconButton::new(&glyphs::CHEVRON_DOWN)
-                .label("Voice settings")
-                .help("Voice agent, microphone and speaker")
-                .variant(IconButtonVariant::GhostMuted)
-                .on_press(move |s: &mut State| {
-                    if !s.modal()
-                        && !s.closing
-                        && s.session.snapshot().is_some_and(|v| v.conversation == room)
-                    {
-                        s.send(invoke("voice", "settings"));
-                    }
-                })
-                .build(k)
-                .key("voice-settings"),
-        ),
-    )
+        let room = snap.conversation.clone();
+        IconButton::new(&WAVE)
+            .label("Start voice")
+            .help("Start voice (Ctrl+G)")
+            .variant(IconButtonVariant::Ghost)
+            .on_press_tx(move |s: &mut State, tx| {
+                if !s.modal()
+                    && !s.closing
+                    && s.session.snapshot().is_some_and(|v| v.conversation == room)
+                {
+                    s.send(invoke("voice", "start"));
+                    tx.focus_when_shown("composer", false);
+                }
+            })
+            .build(k)
+            .key("voice-start")
+    };
+    Some(group.child(settings).child(call))
 }

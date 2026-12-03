@@ -7,9 +7,9 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ### Added
 
-- Desktop replies start on one line and grow to six as you type. The voice toolbar shows a subtle waveform while either speaker talks.
+- Desktop replies start on one line and grow to six as you type. The waveform button sits at the right end of the reply toolbar and animates while either speaker talks.
 
-- Hosts offering the voice command get microphone and settings controls in both composers. Ctrl+G starts or ends a call, speech previews preserve the typed draft, and spoken or interrupted replies are identified in the transcript.
+- Hosts offering the voice command get call and settings controls in both composers. Ctrl+G starts or ends a call, speech previews preserve the typed draft, and spoken or interrupted replies are identified in the transcript.
 
 - Open and copy Markdown links. Review a delegated permission in its originating conversation and see who requested and decided each action.
 - Complete slash commands and arguments, recall earlier inputs, see shell and image labels, and use Escape to dismiss a list or interrupt work. The native editor recognizes the send-now shortcut.
