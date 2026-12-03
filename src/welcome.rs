@@ -54,7 +54,7 @@ fn prompt(s: &State, snap: &Snapshot) -> El {
         .disabled(!composer::can_send(s))
         .on_press(State::submit)
         .build(k);
-    let trailing = match crate::voice::controls(s, snap, k) {
+    let trailing = match crate::voice::controls(s, snap, k, false) {
         Some(voice) => row().center_y().gap(4.0).child(voice).child(send),
         None => send,
     };

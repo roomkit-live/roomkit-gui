@@ -2,7 +2,7 @@
 use crate::{state::State, theme::*, view::invoke};
 use roomkit_tui::protocol::{BackgroundStatus, Snapshot};
 use rune::{Beat, Color, El, Icon, Key, KeyEvent, Sequence, Tx, el, row, text};
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, glyphs};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, glyphs};
 
 pub(crate) static WAVE: Icon = Icon {
     name: "roomkit-voice-wave",
@@ -74,20 +74,38 @@ fn waveform(active: bool, ink: Color) -> El {
     wave.key("voice-wave")
 }
 
-pub(crate) fn end_button(s: &State, snap: &Snapshot, k: &Kit) -> El {
+fn activity_label(label: &str) -> &str {
+    match label {
+        "Mic · connecting" => "Connecting…",
+        "Mic · listening" => "Listening",
+        s if s.starts_with("Mic › ") => "You are speaking",
+        other => other,
+    }
+}
+
+pub(crate) fn end_button(s: &State, snap: &Snapshot, k: &Kit, compact: bool) -> El {
     let room = snap.conversation.clone();
     let speaking = status(s)
         .is_some_and(|b| b.label.starts_with("Mic › ") || b.label.ends_with(" · speaking"));
-    Button::new("End voice")
+    let mut button = Button::new("End voice");
+    if compact {
+        button = button.pressed(true).control_size(ControlSize::Small);
+    }
+    let help = status(s).map(|b| format!("{} · End voice (Ctrl+G)", activity_label(&b.label)));
+    button
         .variant(ButtonVariant::GhostMuted)
         .label_with(move |font, ink| {
+            let wave = waveform(speaking, if speaking { *LIGHT } else { ink });
+            if compact {
+                return wave;
+            }
             row()
                 .center_y()
                 .gap(5.0)
                 .child(text("End voice").font(font).color(ink))
-                .child(waveform(speaking, if speaking { *LIGHT } else { ink }))
+                .child(wave)
         })
-        .help("End voice (Ctrl+G)")
+        .help(help.unwrap_or_else(|| "End voice (Ctrl+G)".into()))
         .on_press(move |s: &mut State| {
             if status(s).is_some() && s.session.snapshot().is_some_and(|v| v.conversation == room) {
                 s.send(invoke("voice", "stop"));
@@ -97,7 +115,7 @@ pub(crate) fn end_button(s: &State, snap: &Snapshot, k: &Kit) -> El {
         .key("voice-stop")
 }
 
-pub(crate) fn controls(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
+pub(crate) fn controls(s: &State, snap: &Snapshot, k: &Kit, compact: bool) -> Option<El> {
     if !offered(snap) {
         return None;
     }
@@ -119,14 +137,11 @@ pub(crate) fn controls(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
 
     let mut group = row().center_y().gap(2.0);
     let call = if let Some(active) = status(s) {
-        let label = match active.label.as_str() {
-            "Mic · connecting" => "Connecting…",
-            "Mic · listening" => "Listening",
-            s if s.starts_with("Mic › ") => "You are speaking",
-            other => other,
-        };
-        group = group.child(caption(label));
-        end_button(s, snap, k)
+        if !compact {
+            let label = activity_label(&active.label);
+            group = group.child(caption(label).max_w(130.0).truncate_middle().help(label));
+        }
+        end_button(s, snap, k, compact)
     } else {
         let room = snap.conversation.clone();
         IconButton::new(&WAVE)

@@ -18,6 +18,7 @@ pub(crate) enum Page {
     Commands,
     History,
     Modes,
+    ReplySettings,
 }
 
 pub(crate) struct State {

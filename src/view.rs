@@ -89,8 +89,10 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             }));
     };
     let show_history = s.page == Page::History && width < 760.0 && crate::history::offered(s, snap);
-    let modal =
-        s.modal() || s.closing || show_history || matches!(s.page, Page::Commands | Page::Modes);
+    let modal = s.modal()
+        || s.closing
+        || show_history
+        || matches!(s.page, Page::Commands | Page::Modes | Page::ReplySettings);
     let show_details = s
         .details
         .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
@@ -100,7 +102,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .w_full()
             .center_y()
             .child(band.grow(1.0).min_w(0.0))
-            .child(crate::voice::end_button(s, snap, k));
+            .child(crate::voice::end_button(s, snap, k, false));
     }
     let mut main = col().grow(1.0).min_w(0.0).h_full().child(band);
     let details = if !modal && show_details {
@@ -136,6 +138,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         && let Some(mode) = &snap.mode
     {
         mode_menu(s, snap, mode, k)
+    } else if s.page == Page::ReplySettings {
+        crate::composer::settings_sheet(s, snap, k)
     } else if s.page == Page::Commands {
         catalogue(s, snap, columns, k)
     } else if snap.items.is_empty()
@@ -240,7 +244,7 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
                 .build(k),
         );
     }
-    area = area.child(activity_status(s, k));
+    area = area.child(activity_status(s, snap, k));
     area.child(
         col()
             .w_full()
@@ -259,7 +263,7 @@ fn elapsed(seconds: u64) -> String {
     }
 }
 
-fn activity_status(s: &State, k: &Kit) -> El {
+fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
     use roomkit_tui::protocol::RunOutcome;
     let mut bar = row()
         .w_full()
@@ -305,7 +309,7 @@ fn activity_status(s: &State, k: &Kit) -> El {
                 .build(k),
         );
     }
-    bar
+    crate::composer::work_actions(bar.flex_wrap(), s, snap, k)
 }
 
 /// The title, filter and actions stay visible while the body scrolls.

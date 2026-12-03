@@ -152,20 +152,25 @@ fn reply_field_grows_with_wrapping_and_returns_to_one_line() {
 
 #[test]
 fn reply_toolbar_centers_the_note_and_keeps_voice_and_settings_apart() {
-    use roomkit_tui::protocol::{BackgroundStatus, ModelInfo};
+    use roomkit_tui::protocol::{BackgroundStatus, Choice, ModeState, ModelInfo};
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Llama"));
     snap.items
         .push(Item::Message(Message::new("first", "agent", "Hello")));
-    for name in ["agents", "model", "effort", "voice"] {
+    for name in ["mode", "agents", "model", "effort", "voice"] {
         snap.commands.push(CommandSpec::new(name, name));
     }
+    snap.mode = Some(ModeState::new(
+        "mode",
+        "ask",
+        vec![Choice::new("ask", "Ask")],
+    ));
     let mut model = ModelInfo::new("local", "Ornith-1.5-35B · Q8_0");
     model.effort = Some("2048 tokens".into());
     snap.model = Some(model);
-    let (s, _host) = state(snap);
+    let (s, host) = state(snap);
     let mut rt = Runtime::new(s, crate::view::window, (1320., 740.), Env::new(true, 1.));
     rt.set_system_reduced_motion(true);
-    for width in [1320., 700., 390.] {
+    for width in [1320., 1000., 700., 390.] {
         rt.set_viewport((width, 740.), 1.);
         for status in [
             None,
@@ -198,23 +203,61 @@ fn reply_toolbar_centers_the_note_and_keeps_voice_and_settings_apart() {
                     .unwrap_or_else(|| panic!("Missing {label}"))
                     .target
             };
-            let [left, top, _, height] = bounds("Agent · Llama");
-            let [right, voice_top, voice_w, voice_h] = bounds(call);
-            let [note_x, note_y, note_w, note_h] = bounds("AI can make mistakes.");
-            let [send_x, _, send_w, _] = bounds("Send");
-            assert!((right + voice_w - (send_x + send_w)).abs() < 12.);
-            assert!(((left + right + voice_w) - (2. * note_x + note_w)).abs() < 3.);
-            if width == 1320. {
-                let [effort_x, _, effort_w, _] = bounds("Effort · 2048 tokens");
-                assert!(
-                    effort_x + effort_w < note_x && note_x + note_w < bounds("Voice settings")[0]
-                );
-                assert!((note_y + note_h / 2. - (voice_top + voice_h / 2.)).abs() < 2.);
+            let wide = width >= 1000.;
+            let left_labels: &[&str] = if wide {
+                &[
+                    "Mode · Ask",
+                    "Agent · Llama",
+                    "Model · Ornith-1.5-35B · Q8_0",
+                    "Effort · 2048 tokens",
+                ]
             } else {
-                assert!(note_y >= (top + height).max(voice_top + voice_h));
+                &["Conversation settings"]
+            };
+            let [note_x, note_y, note_w, note_h] = bounds("AI can make mistakes.");
+            let mid = note_y + note_h / 2.;
+            let mut end = 0.;
+            for label in left_labels {
+                let [x, y, w, h] = bounds(label);
+                assert!(
+                    x >= end && x + w < note_x && w > 0. && (mid - y - h / 2.).abs() < 2.,
+                    "{width}: {label}"
+                );
+                end = x + w;
             }
+            let [right, y, w, h] = bounds(call);
+            let [send_x, _, send_w, _] = bounds("Send");
+            assert!((right + w - (send_x + send_w)).abs() < 12.);
+            assert!((bounds(left_labels[0])[0] + right + w - (2. * note_x + note_w)).abs() < 3.);
+            assert!(note_x + note_w < bounds("Voice settings")[0] && (mid - y - h / 2.).abs() < 2.);
+            assert!(
+                !elements
+                    .iter()
+                    .any(|e| e.text.as_deref() == Some("effort 2048 tokens"))
+            );
         }
     }
+    // The compact settings button keeps the exact budget and the host's effort picker reachable.
+    let (x, y) = rt.find("reply-settings").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    let bounds = rt
+        .elements()
+        .into_iter()
+        .find(|e| {
+            !e.exiting && e.role == "button" && e.label.as_deref() == Some("Effort · 2048 tokens")
+        })
+        .unwrap()
+        .rect;
+    let (x, y) = (bounds[0] + bounds[2] / 2., bounds[1] + bounds[3] / 2.);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("effort", "")
+    );
 }
 
 #[test]

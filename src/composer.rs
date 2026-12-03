@@ -6,13 +6,25 @@ use crate::{
     view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
-use rune::{Align, Color, El, Icon, Key, col, el, row, text};
+use rune::{Align, Color, El, Icon, Key, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea};
 
 static RETURN: Icon = Icon {
     name: "roomkit-reply-send",
     view: 20.0,
     body: r#"<path d="M17 5v3a3 3 0 0 1-3 3H4m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+static SETTINGS: Icon = Icon {
+    name: "roomkit-conversation-settings",
+    view: 20.0,
+    body: r#"<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h4m4 0h6M3 14h8m4 0h2"/><circle cx="9" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></g>"#,
+};
+
+static EFFORT: Icon = Icon {
+    name: "roomkit-reasoning-effort",
+    view: 20.0,
+    body: r#"<path d="M3 14a7 7 0 1 1 14 0M10 13l3.5-5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>"#,
 };
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
@@ -41,63 +53,86 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         .border(1.0, *LINE)
         .child(editor(s, field, k).grow(1.0).min_w(0.0))
         .child(send);
-    let mut footer = actions(s, snap, k, Toolbar::Conversation);
     let mut composer = col().w_full().min_w(0.0).gap(4.0);
     if s.session.sends_after_interruption() {
         composer = composer.child(caption(
             "Waiting for the current work to stop · Esc to cancel",
         ));
-    } else if s.can_send_now() {
-        if snap.can_steer && !s.edit.text.trim().is_empty() && s.session.images().is_empty() {
-            composer = composer.child(caption("Enter sends to the running turn at its next step."));
-        }
-        let label = if can_send(s) {
-            "Send now"
-        } else {
-            "Answer now"
-        };
-        footer = footer.child(
-            Button::new(label)
-                .variant(ButtonVariant::Outline)
-                .help("Interrupt the current work and answer now (Ctrl+Enter or Ctrl+S)")
-                .on_press(State::send_now)
-                .build(k),
-        );
+    } else if s.can_send_now()
+        && snap.can_steer
+        && !s.edit.text.trim().is_empty()
+        && s.session.images().is_empty()
+    {
+        composer = composer.child(caption("Enter sends to the running turn at its next step."));
     }
     input::with_choices(composer, s, k)
         .child(input)
-        .child(reply_toolbar(
-            footer,
-            crate::voice::controls(s, snap, k),
-            width,
-        ))
+        .child(reply_toolbar(s, snap, k, width))
 }
 
-fn reply_toolbar(settings: El, voice: Option<El>, width: f32) -> El {
-    let note = caption("AI can make mistakes.").align(Align::Center);
-    let mut call = row().min_w(0.0).justify_end();
-    if let Some(voice) = voice {
+fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
+    let compact = width < 680.0;
+    let mut settings = row().min_w(0.0).w(0.0).grow(1.0).center_y();
+    if compact {
+        let room = snap.conversation.clone();
+        settings = settings.child(
+            IconButton::new(&SETTINGS)
+                .label("Conversation settings")
+                .help("Mode, agent, model and reasoning effort")
+                .variant(IconButtonVariant::GhostMuted)
+                .on_press_tx(move |s: &mut State, tx| {
+                    if !s.navigation_locked()
+                        && s.session.snapshot().is_some_and(|v| v.conversation == room)
+                    {
+                        s.page = Page::ReplySettings;
+                        tx.focus_when_shown("close-reply-settings", false);
+                    }
+                })
+                .build(k)
+                .key("reply-settings"),
+        );
+    } else {
+        settings = settings.child(actions(s, snap, k, Toolbar::Conversation));
+    }
+    let mut call = row().w(0.0).min_w(0.0).grow(1.0).center_y().justify_end();
+    if let Some(voice) = crate::voice::controls(s, snap, k, compact) {
         call = call.child(voice);
     }
-    let bar = row().w_full().min_w(0.0).center_y().gap(8.0);
-    if width >= 700.0 {
-        // Equal outer columns keep the note centered as the call changes state.
-        return bar
-            .child(settings.w(0.0).grow(1.0))
-            .child(note)
-            .child(call.w(0.0).grow(1.0));
-    }
-    col()
+    const NOTE: &str = "AI can make mistakes.";
+    row()
         .w_full()
         .min_w(0.0)
-        .gap(2.0)
+        .center_y()
+        .gap(6.0)
+        .child(settings)
         .child(
-            bar.flex_wrap()
-                .justify_end()
-                .child(settings.w(176.0).grow(1.0))
-                .child(call),
+            caption(NOTE)
+                .font(rune::TextStyle::new(11.0, 400.0))
+                .align(Align::Center)
+                .max_w((width - 144.0).max(0.0))
+                .truncate()
+                .help(NOTE),
         )
-        .child(note.w_full())
+        .child(call)
+}
+
+pub(crate) fn settings_sheet(s: &State, snap: &Snapshot, k: &Kit) -> El {
+    let close = |s: &mut State, tx: &mut Tx| {
+        if s.page == Page::ReplySettings && !s.modal() && !s.closing {
+            s.page = Page::Conversation;
+            tx.focus_when_shown("composer", false);
+        }
+    };
+    sheet(
+        "Conversation settings",
+        None,
+        actions(s, snap, k, Toolbar::Settings),
+        Button::new("Close")
+            .on_press_tx(close)
+            .build(k)
+            .key("close-reply-settings"),
+    )
+    .on_escape(close)
 }
 
 pub(super) fn can_send(s: &State) -> bool {
@@ -183,6 +218,7 @@ fn editor_field(field: TextArea, k: &Kit) -> El {
 pub(super) enum Toolbar {
     Welcome,
     Conversation,
+    Settings,
 }
 
 impl Toolbar {
@@ -192,9 +228,15 @@ impl Toolbar {
         } else {
             format!("{title} · {value}")
         };
+        let display = if self == Self::Settings {
+            label.clone()
+        } else {
+            display
+        };
+        let gauge = self == Self::Conversation && title == "Effort";
         let button = Button::new(&label).help(label);
         let (button, color) = match self {
-            Self::Welcome => (button.variant(ButtonVariant::Ghost), color),
+            Self::Welcome | Self::Settings => (button.variant(ButtonVariant::Ghost), color),
             Self::Conversation => (
                 button
                     .variant(ButtonVariant::GhostMuted)
@@ -203,17 +245,29 @@ impl Toolbar {
             ),
         };
         button.label_with(move |font, _| {
+            if gauge {
+                return icon(&EFFORT, 15.0).color(color);
+            }
             text(display)
+                .min_w(0.0)
+                .shrink()
                 .font(font)
                 .color(color)
-                .max_w(180.0)
+                .max_w(if self == Self::Settings { 440.0 } else { 180.0 })
                 .truncate_middle()
         })
     }
 }
 
 pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El {
-    let mut actions = row().w_full().min_w(0.0).center_y().gap(3.0).flex_wrap();
+    let mut actions = match style {
+        Toolbar::Welcome => row().center_y().flex_wrap(),
+        Toolbar::Conversation => row().center_y(),
+        Toolbar::Settings => col().items_start(),
+    }
+    .w_full()
+    .min_w(0.0)
+    .gap(3.0);
     if let Some(mode) = &snap.mode {
         let label = mode
             .choices
@@ -241,12 +295,11 @@ pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El
         );
     }
     let actions = host_settings(actions, s, snap, k, style);
-    let actions = if style == Toolbar::Welcome {
-        actions.child(el().grow(1.0))
+    if style == Toolbar::Welcome {
+        work_actions(actions.child(el().grow(1.0)), s, snap, k)
     } else {
         actions
-    };
-    work_actions(actions, s, snap, k)
+    }
 }
 
 fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El {
@@ -279,25 +332,37 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: To
                     }
                 })
                 .build(k)
+                .min_w(0.0)
+                .shrink()
                 .disabled(s.working());
             actions = actions.child(control);
         } else if !value.is_empty() {
-            actions = actions.child(
+            let label = format!("{title} · {value}");
+            let field = if style == Toolbar::Conversation && command == "effort" {
+                icon(&EFFORT, 15.0).color(*MUTED).role("img").label(&label)
+            } else {
+                let display = if style == Toolbar::Settings {
+                    label.clone()
+                } else {
+                    display
+                };
                 caption(display)
                     .color(if style == Toolbar::Welcome {
                         color
                     } else {
                         *MUTED
                     })
+                    .min_w(0.0)
                     .max_w(180.0)
-                    .truncate_middle(),
-            );
+                    .truncate_middle()
+            };
+            actions = actions.child(field.help(label));
         }
     }
     actions
 }
 
-fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
+pub(super) fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
     if let Some(run) = s
         .session
         .active_run()
@@ -323,6 +388,20 @@ fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit) -> El {
                 k,
             )
             .disabled(s.session.images_pending()),
+        );
+    }
+    if !s.session.sends_after_interruption() && s.can_send_now() {
+        let label = if can_send(s) {
+            "Send now"
+        } else {
+            "Answer now"
+        };
+        actions = actions.child(
+            Button::new(label)
+                .variant(ButtonVariant::Outline)
+                .help("Interrupt the current work and answer now (Ctrl+Enter or Ctrl+S)")
+                .on_press(State::send_now)
+                .build(k),
         );
     }
     actions
