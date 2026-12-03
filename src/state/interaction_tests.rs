@@ -151,6 +151,73 @@ fn reply_field_grows_with_wrapping_and_returns_to_one_line() {
 }
 
 #[test]
+fn reply_toolbar_centers_the_note_and_keeps_voice_and_settings_apart() {
+    use roomkit_tui::protocol::{BackgroundStatus, ModelInfo};
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Llama"));
+    snap.items
+        .push(Item::Message(Message::new("first", "agent", "Hello")));
+    for name in ["agents", "model", "effort", "voice"] {
+        snap.commands.push(CommandSpec::new(name, name));
+    }
+    let mut model = ModelInfo::new("local", "Ornith-1.5-35B · Q8_0");
+    model.effort = Some("2048 tokens".into());
+    snap.model = Some(model);
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (1320., 740.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    for width in [1320., 700., 390.] {
+        rt.set_viewport((width, 740.), 1.);
+        for status in [
+            None,
+            Some(BackgroundStatus::new(
+                "GPT-Live · speaking",
+                "voice",
+                "stop",
+            )),
+        ] {
+            let call = if status.is_some() {
+                "End voice"
+            } else {
+                "Start voice"
+            };
+            rt.state.apply(Event::BackgroundChanged {
+                conversation: "room".into(),
+                status,
+            });
+            rt.invalidate();
+            rt.frame(0.);
+            let elements = rt.elements();
+            let bounds = |label: &str| {
+                elements
+                    .iter()
+                    .find(|e| {
+                        !e.exiting
+                            && (e.label.as_deref() == Some(label)
+                                || e.text.as_deref() == Some(label))
+                    })
+                    .unwrap_or_else(|| panic!("Missing {label}"))
+                    .target
+            };
+            let [left, top, _, height] = bounds("Agent · Llama");
+            let [right, voice_top, voice_w, voice_h] = bounds(call);
+            let [note_x, note_y, note_w, note_h] = bounds("AI can make mistakes.");
+            let [send_x, _, send_w, _] = bounds("Send");
+            assert!((right + voice_w - (send_x + send_w)).abs() < 12.);
+            assert!(((left + right + voice_w) - (2. * note_x + note_w)).abs() < 3.);
+            if width == 1320. {
+                let [effort_x, _, effort_w, _] = bounds("Effort · 2048 tokens");
+                assert!(
+                    effort_x + effort_w < note_x && note_x + note_w < bounds("Voice settings")[0]
+                );
+                assert!((note_y + note_h / 2. - (voice_top + voice_h / 2.)).abs() < 2.);
+            } else {
+                assert!(note_y >= (top + height).max(voice_top + voice_h));
+            }
+        }
+    }
+}
+
+#[test]
 fn voice_wave_animates_only_during_speech_and_respects_reduced_motion() {
     use roomkit_tui::protocol::BackgroundStatus;
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));

@@ -6,7 +6,7 @@ use crate::{
     view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
-use rune::{Color, El, Icon, Key, col, el, row, text};
+use rune::{Align, Color, El, Icon, Key, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea};
 
 static RETURN: Icon = Icon {
@@ -15,7 +15,7 @@ static RETURN: Icon = Icon {
     body: r#"<path d="M17 5v3a3 3 0 0 1-3 3H4m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
-pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
+pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     let send = IconButton::new(&RETURN)
         .label("Send")
         .help("Send message (Enter)")
@@ -64,12 +64,40 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .build(k),
         );
     }
-    if let Some(voice) = crate::voice::controls(s, snap, k) {
-        footer = footer.child(voice);
-    }
     input::with_choices(composer, s, k)
         .child(input)
-        .child(footer)
+        .child(reply_toolbar(
+            footer,
+            crate::voice::controls(s, snap, k),
+            width,
+        ))
+}
+
+fn reply_toolbar(settings: El, voice: Option<El>, width: f32) -> El {
+    let note = caption("AI can make mistakes.").align(Align::Center);
+    let mut call = row().min_w(0.0).justify_end();
+    if let Some(voice) = voice {
+        call = call.child(voice);
+    }
+    let bar = row().w_full().min_w(0.0).center_y().gap(8.0);
+    if width >= 700.0 {
+        // Equal outer columns keep the note centered as the call changes state.
+        return bar
+            .child(settings.w(0.0).grow(1.0))
+            .child(note)
+            .child(call.w(0.0).grow(1.0));
+    }
+    col()
+        .w_full()
+        .min_w(0.0)
+        .gap(2.0)
+        .child(
+            bar.flex_wrap()
+                .justify_end()
+                .child(settings.w(176.0).grow(1.0))
+                .child(call),
+        )
+        .child(note.w_full())
 }
 
 pub(super) fn can_send(s: &State) -> bool {
@@ -186,9 +214,6 @@ impl Toolbar {
 
 pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El {
     let mut actions = row().w_full().min_w(0.0).center_y().gap(3.0).flex_wrap();
-    if style == Toolbar::Conversation {
-        actions = actions.justify_end();
-    }
     if let Some(mode) = &snap.mode {
         let label = mode
             .choices

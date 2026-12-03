@@ -7,7 +7,7 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ### Added
 
-- Desktop replies start on one line and grow to six as you type. The waveform button sits at the right end of the reply toolbar and animates while either speaker talks.
+- Desktop replies start on one line and grow to six as you type. The toolbar groups conversation settings on the left and voice controls on the right, with a centered AI reminder. The waveform animates during speech.
 
 - Hosts offering the voice command get call and settings controls in both composers. Ctrl+G starts or ends a call, speech previews preserve the typed draft, and spoken or interrupted replies are identified in the transcript.
 

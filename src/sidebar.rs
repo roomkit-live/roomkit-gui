@@ -12,6 +12,8 @@ use roomkit_tui::protocol::{
 use rune::{Color, El, ScrollSpec, TextStyle, col, icon, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 
+pub(crate) const WIDTH: f32 = 312.0;
+
 pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
     let sidebar = s.session.sidebar()?.spec();
     let close = IconButton::new(k.glyph.close)
@@ -57,7 +59,7 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
     Some(
         col()
             .key("details")
-            .w(312.0)
+            .w(WIDTH)
             .h_full()
             .min_h(0.0)
             .fill(*RAIL)

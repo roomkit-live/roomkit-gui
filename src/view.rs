@@ -103,6 +103,11 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .child(crate::voice::end_button(s, snap, k));
     }
     let mut main = col().grow(1.0).min_w(0.0).h_full().child(band);
+    let details = if !modal && show_details {
+        crate::sidebar::details(s, snap, k)
+    } else {
+        None
+    };
     let mut space = if s.closing {
         sheet(
             "Close this conversation?",
@@ -140,36 +145,29 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     {
         crate::welcome::screen(s, snap, workspace_width, height)
     } else {
-        conversation(s, snap, k)
+        let pane_width = if details.is_some() && width >= 1000.0 {
+            crate::sidebar::WIDTH
+        } else {
+            0.0
+        };
+        conversation(s, snap, k, workspace_width - pane_width)
     };
-    if !modal
-        && show_details
-        && let Some(pane) = crate::sidebar::details(s, snap, k)
-    {
+    if let Some(pane) = details {
         space = if width >= 1000.0 {
             row().grow(1.0).min_h(0.0).child(space).child(pane)
         } else {
             pane.w_full()
         };
     }
-    main = main.child(space);
     let notice = if s.error.is_empty() {
         s.session.notice()
     } else {
         &s.error
     };
     if !notice.is_empty() {
-        main = main.child(
-            row()
-                .w_full()
-                .px(18.0)
-                .py(9.0)
-                .gap(10.0)
-                .center_y()
-                .fill(*SLATE)
-                .child(body(notice).min_w(0.0).grow(1.0)),
-        );
+        main = main.child(body(notice).px(24.0).py(4.0));
     }
+    main = main.child(space);
     shell
         .child(navigation::rail(s, snap, compact, show_details, k))
         .child(main)
@@ -202,15 +200,17 @@ fn header(snap: &Snapshot) -> El {
     )
 }
 
-fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
+fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
+    const MAX_WIDTH: f32 = 860.0;
+    const INSET: f32 = 18.0;
     let mut area = col().grow(1.0).min_h(0.0).min_w(0.0).items_center();
     let room = snap.conversation.clone();
     let timeline = format!("timeline-{}", room.as_str());
     let feed = crate::transcript::transcript(s, snap, k)
         .w_full()
-        .max_w(860.0)
+        .max_w(MAX_WIDTH)
         .gap(14.0)
-        .px(18.0)
+        .px(INSET)
         .py(18.0);
     area = area.child(
         col()
@@ -244,10 +244,10 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit) -> El {
     area.child(
         col()
             .w_full()
-            .max_w(860.0)
-            .px(18.0)
+            .max_w(MAX_WIDTH)
+            .px(INSET)
             .py(10.0)
-            .child(composer(s, snap, k)),
+            .child(composer(s, snap, k, width.min(MAX_WIDTH) - 2.0 * INSET)),
     )
 }
 
