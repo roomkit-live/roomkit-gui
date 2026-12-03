@@ -148,7 +148,10 @@ fn run_window(
         poll: Some(State::poll),
         ..AppSpec::new(title, (1024.0, 740.0), State::default, view::window)
     };
+    // On macOS, Rune's native Metal surface can wait on a GPU fence on the event
+    // thread while on-device inference is running. Use wgpu's Metal presenter.
     App::new(spec)
+        .gpu_backend(rune::GpuBackend::Wgpu)
         .color_scheme(rune::ColorScheme::Dark)
         .args([])
         .init(move || {

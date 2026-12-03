@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The macOS window uses wgpu’s Metal presenter to keep the composer responsive during local inference.
+
 ### Added
 
 - Hosts can provide a grouped tool catalogue with `Workspace::with_agent_tools`. The full-page agent editor offers searchable checkboxes, model settings and profile details.
