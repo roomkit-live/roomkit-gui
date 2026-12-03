@@ -35,6 +35,10 @@ pub(crate) static CONNECT: Icon = glyph(
     "roomkit-connect",
     r#"<path d="M9 3v5m6-5v5M6 8h12v2a6 6 0 0 1-12 0zm6 8v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
+static MODELS: Icon = glyph(
+    "roomkit-model-library",
+    r#"<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="8" y="4" width="4" height="16" rx="1"/><path d="m14 5 4-1 4 15-4 1z"/></g>"#,
+);
 pub(crate) static DETAILS: Icon = glyph(
     "roomkit-details",
     r#"<path d="M3 5h18v14H3zm11 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>"#,
@@ -256,7 +260,7 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, show_details: bool, k: &K
             .child(el().w_full().h(1.0).fill(*LINE))
             .child(crate::history::list(s, snap, k));
     }
-    if offered("agents") || offered("providers") {
+    if offered("agents") || offered("providers") || offered("models") {
         if compact || !history {
             bar = bar.child(el().grow(1.0));
         }
@@ -266,6 +270,9 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, show_details: bool, k: &K
         }
         if offered("agents") {
             bar = bar.child(host_item("agents", "Agents", &AGENT));
+        }
+        if offered("models") {
+            bar = bar.child(host_item("models", "Models", &MODELS));
         }
         if offered("providers") {
             bar = bar.child(host_item("providers", "Providers", &CONNECT));
