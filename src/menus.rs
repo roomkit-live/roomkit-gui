@@ -69,12 +69,11 @@ pub(crate) fn profile_menu(
     };
     let generation = s.dialogs.generation;
     let browsing = create.is_some() || choices.iter().all(|entry| entry.role == ChoiceRole::Option);
-    let top = menu_header(picker.title(), browsing, glyph, generation, k).child(toolbar(
-        s,
-        picker.command(),
-        create.map(|e| e.choice),
-        k,
-    ));
+    let page = picker.command() == "agents";
+    let mut top = menu_header(picker.title(), browsing, glyph, generation, k);
+    if browsing || !page {
+        top = top.child(toolbar(s, picker.command(), create.map(|e| e.choice), k));
+    }
     let scroll = menu_list(
         s,
         picker,
@@ -90,15 +89,14 @@ pub(crate) fn profile_menu(
     .scroll(ScrollSpec {
         stick_bottom: false,
     });
-    let card = col()
-        .w_full()
-        .min_h(0.0)
-        .shrink()
-        .radius(14.0)
-        .border(1.0, *LINE)
-        .fill(*RAIL)
-        .child(top);
-    let card = if browsing {
+    let card = col().w_full().min_h(0.0).shrink();
+    let card = if page {
+        card
+    } else {
+        card.radius(14.0).border(1.0, *LINE).fill(*RAIL)
+    };
+    let card = card.child(top);
+    let card = if browsing || page {
         card.grow(1.0).child(k.scroll_bar(scroll.grow(1.0)))
     } else {
         card.max_w(680.0).child(scroll)
@@ -108,7 +106,7 @@ pub(crate) fn profile_menu(
             .w_full()
             .grow(1.0)
             .min_h(0.0)
-            .padding(16.0)
+            .padding(if page { 0.0 } else { 16.0 })
             .items_center()
             .child(card)
             .on_escape(move |s: &mut State, _| {
@@ -123,7 +121,9 @@ fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
     let filter = TextInput::new(&s.dialogs.filter)
         .width(None)
         .label("Filter choices")
-        .placeholder(if create.is_some() {
+        .placeholder(if create.is_some() && command == "agents" {
+            "Search agents…"
+        } else if create.is_some() {
             "Search profiles and actions…"
         } else {
             "Search choices…"

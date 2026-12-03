@@ -16,11 +16,11 @@ base64 = "0.23"
 roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "56fb24048b2987f1f76d41c38718ec630ef37931" }
 # Use Rune's native window, text, image and accessibility features. The
 # conversation view has no audio player and does not need the Ogg codecs.
-rune = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3", default-features = false, features = [
     "accessibility", "dbus", "embedded-fonts", "hunspell", "metal-backend",
     "png", "svg", "wayland-csd-title",
 ] }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90", features = ["markdown"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3", features = ["markdown"] }
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -28,12 +28,12 @@ missing_docs = "warn"
 
 # Rune requires consumers to use its matching platform and renderer revisions.
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "21eaf61c68962a7e9e5f0dc851a8263ed5bfdb90" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3" }

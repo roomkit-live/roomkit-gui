@@ -72,6 +72,7 @@ pub struct Workspace {
     history: HistoryLoader,
     remove: HistoryRemoval,
     choices: Option<ChoiceStyler>,
+    agent_tools: Vec<(&'static str, &'static str, &'static str)>,
     italic: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
 }
 
@@ -82,6 +83,7 @@ impl Workspace {
             history,
             remove,
             choices: None,
+            agent_tools: Vec::new(),
             italic: None,
         }
     }
@@ -89,6 +91,15 @@ impl Workspace {
     /// Describe the presentation of host-defined menu actions.
     pub fn with_choice_roles(mut self, roles: ChoiceStyler) -> Self {
         self.choices = Some(roles);
+        self
+    }
+
+    /// Enable the agent profile editor with the host's ordered (section, tool ID, display name) catalogue.
+    pub fn with_agent_tools(
+        mut self,
+        tools: impl IntoIterator<Item = (&'static str, &'static str, &'static str)>,
+    ) -> Self {
+        self.agent_tools = tools.into_iter().collect();
         self
     }
 
@@ -113,6 +124,7 @@ impl Workspace {
             s.history = Some(history::History::new(self.history));
             s.prepare_removal = Some(self.remove);
             s.choice_roles = self.choices;
+            s.agent_tools = self.agent_tools;
             s.italic_messages = self.italic;
         })
     }

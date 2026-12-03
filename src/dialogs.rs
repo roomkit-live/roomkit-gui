@@ -10,6 +10,7 @@ pub(crate) struct Dialogs {
     pub edits: Vec<TextEdit>,
     initial_values: Vec<String>,
     pub filter: TextEdit,
+    pub agent_tab: crate::forms::AgentTab,
     pub open_choice: Option<usize>,
     pub answers: Vec<(BTreeSet<usize>, TextEdit)>,
     pub(crate) question: Option<QuestionId>,
@@ -99,6 +100,7 @@ impl Dialogs {
             self.form_done = false;
             self.saved_form = None;
             self.filter = TextEdit::default();
+            self.agent_tab = Default::default();
             self.open_choice = None;
         }
         if fresh && let Event::Form { form, .. } = event {

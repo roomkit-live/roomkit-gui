@@ -17,7 +17,7 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         return None;
     }
     if let Some(form) = s.session.form() {
-        return Some(crate::forms::form_view(s, form.spec(), k));
+        return Some(crate::forms::form_view(s, form.spec(), columns, k));
     }
     let generation = s.dialogs.generation;
     if let Some(panel) = s.session.panel() {

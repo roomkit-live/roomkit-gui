@@ -104,7 +104,21 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .child(band.grow(1.0).min_w(0.0))
             .child(crate::voice::end_button(s, snap, k, false));
     }
-    let main = col().grow(1.0).min_w(0.0).h_full().child(band);
+    let managing_agents = !s.dialogs.hidden
+        && !s.closing
+        && s.session.permissions().is_empty()
+        && s.session.question().is_none()
+        && (s
+            .session
+            .form()
+            .is_some_and(|f| f.spec().command == "agents")
+            || s.session.picker().is_some_and(|p| p.command() == "agents"));
+    let main = col().grow(1.0).min_w(0.0).h_full();
+    let main = if managing_agents && crate::voice::status(s).is_none() {
+        main
+    } else {
+        main.child(band)
+    };
     let details = if !modal && show_details {
         crate::sidebar::details(s, snap, k)
     } else {

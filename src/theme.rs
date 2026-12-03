@@ -43,6 +43,11 @@ pub fn kit() -> Kit {
     k.c.bg_icon_button_contrast = swatch(0x4f46e5);
     k.c.submit_fg = Color::WHITE;
     k.c.submit_icon = Color::WHITE;
+    k.metrics.checkbox = Some(rune_kit::CheckboxColors {
+        fill: *INDIGO,
+        border: *LIGHT,
+        mark: Color::WHITE,
+    });
     k.c.text_muted = *MUTED;
     k.c.border_base = *LINE;
     k

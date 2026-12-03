@@ -6,24 +6,13 @@ use roomkit_tui::protocol::{Choice, Command, FieldKind, FormField, FormSpec, For
 use rune::{El, TextEdit, TextStyle, col, icon, row, text};
 use rune_kit::{Kit, TextArea, TextInput};
 
-pub(crate) fn form_view(s: &State, spec: &FormSpec, k: &Kit) -> El {
+mod agent;
+pub(crate) use agent::AgentTab;
+
+pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     let generation = s.dialogs.generation;
     let busy = s.dialogs.saved_form.is_some() || s.dialogs.form_done;
-    let mut fields = col().gap(12.0);
-    if !spec.description.is_empty() {
-        fields = fields.child(if spec.description_markdown {
-            markdown(&spec.description, k)
-        } else {
-            body(&spec.description)
-        });
-    }
-    for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
-        fields = fields.child(
-            field_view(s, field, edit, index, k)
-                .key(format!("field-{generation}-{index}"))
-                .disabled(busy),
-        );
-    }
+    let agent = agent::is_profile(s, spec);
     let cancel = (!spec.dismiss.is_empty()).then_some(spec.dismiss.as_str());
     let actions = row()
         .center_y()
@@ -45,31 +34,59 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, k: &Kit) -> El {
         .child(dismiss(&spec.command, cancel, generation, k).disabled(busy && cancel.is_none()));
     let close = crate::cards::close_action(&spec.command, cancel, generation);
     let can_close = !busy || cancel.is_some();
-    sheet(&spec.title, None, fields, actions)
-        .on_escape(move |s: &mut State, _| {
-            if can_close {
-                close(s);
-            }
-        })
-        .on_key_preview(move |s: &mut State, key, _| {
-            let save = key.is_command('s')
-                || (key.mods.ctrl
-                    && matches!(&key.key, rune::Key::Text(t) if t.eq_ignore_ascii_case("s")));
-            if save && !key.mods.shift && !key.mods.alt && visible(s, generation) {
-                save_form(s);
-                return true;
-            }
-            false
-        })
+    let page = if agent {
+        agent::editor(s, spec, actions, columns, k)
+    } else {
+        let mut fields = col().gap(12.0);
+        if !spec.description.is_empty() {
+            fields = fields.child(if spec.description_markdown {
+                markdown(&spec.description, k)
+            } else {
+                body(&spec.description)
+            });
+        }
+        for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+            fields = fields.child(
+                field_view(s, field, edit, index, &field.help, k)
+                    .py(6.0)
+                    .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
+                    .key(format!("field-{generation}-{index}"))
+                    .disabled(busy),
+            );
+        }
+        sheet(&spec.title, None, fields, actions)
+    };
+    page.on_escape(move |s: &mut State, _| {
+        if can_close {
+            close(s);
+        }
+    })
+    .on_key_preview(move |s: &mut State, key, _| {
+        let save = key.is_command('s')
+            || (key.mods.ctrl
+                && matches!(&key.key, rune::Key::Text(t) if t.eq_ignore_ascii_case("s")));
+        if save && !key.mods.shift && !key.mods.alt && visible(s, generation) {
+            save_form(s);
+            return true;
+        }
+        false
+    })
 }
 
-fn field_view(s: &State, field: &FormField, edit: &TextEdit, index: usize, k: &Kit) -> El {
-    let generation = s.dialogs.generation;
+fn field_view(
+    s: &State,
+    field: &FormField,
+    edit: &TextEdit,
+    index: usize,
+    help: &str,
+    k: &Kit,
+) -> El {
     let label = if field.required {
         format!("{} *", field.label)
     } else {
         field.label.clone()
     };
+    let generation = s.dialogs.generation;
     let input = match &field.kind {
         FieldKind::Choice { choices } => choice_field(s, choices, &label, index, k),
         FieldKind::Multiline => TextArea::new(edit)
@@ -93,8 +110,6 @@ fn field_view(s: &State, field: &FormField, edit: &TextEdit, index: usize, k: &K
     let mut field_box = col()
         .w_full()
         .gap(6.0)
-        .py(6.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
         .child(
             text(label)
                 .font(TextStyle::new(14.0, 600.0))
@@ -102,8 +117,8 @@ fn field_view(s: &State, field: &FormField, edit: &TextEdit, index: usize, k: &K
                 .wrap(),
         )
         .child(input);
-    if !field.help.is_empty() {
-        field_box = field_box.child(caption(&field.help));
+    if !help.is_empty() {
+        field_box = field_box.child(caption(help));
     }
     field_box
 }
@@ -207,6 +222,9 @@ fn save_form(s: &mut State) {
         if (field.required && edit.text.trim().is_empty())
             || edit.text.len() > roomkit_tui::protocol::limits::MAX_FORM_VALUE_BYTES
         {
+            if agent::is_profile(s, form) {
+                s.dialogs.agent_tab = AgentTab::for_field(&field.name);
+            }
             s.error = format!("Check the value of {}.", field.label);
             return;
         }
@@ -218,3 +236,6 @@ fn save_form(s: &mut State) {
         values: Box::new(values),
     });
 }
+
+#[cfg(test)]
+mod agent_tests;
