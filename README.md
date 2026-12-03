@@ -15,6 +15,10 @@ desktop edition and uses the same conversation history in the terminal.
 
 ## Window controls
 
+When the host offers `/voice`, the microphone beside the message field starts a
+call and the arrow opens voice settings. Ctrl+G starts or ends a call. Live captions
+and typed drafts share the composer. Played replies carry a waveform in the conversation.
+
 | Task | How it works |
 | --- | --- |
 | Start a conversation | The welcome screen shows the host's application caption and a centered composer. Enter sends, Shift+Enter adds a line, and pasting an image attaches it when the host accepts images. |

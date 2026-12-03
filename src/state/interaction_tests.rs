@@ -15,6 +15,105 @@ fn state(snapshot: Snapshot) -> (State, Host) {
 }
 
 #[test]
+fn native_voice_controls_keep_the_typed_draft_and_follow_the_host() {
+    use roomkit_tui::protocol::BackgroundStatus;
+    use rune::{Key, KeyEvent, Mods};
+
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    let (s, host) = state(snap.clone());
+    let mut rt = Runtime::new(s, crate::view::window, (1024., 740.), Env::new(true, 1.));
+    rt.frame(0.);
+    assert!(rt.find("voice-start").is_none());
+    snap.commands.push(CommandSpec::new("voice", "Voice"));
+    rt.state.apply(Event::Snapshot(snap.clone()));
+    rt.state.edit.replace_text("Keep my draft");
+    rt.invalidate();
+    rt.frame(0.);
+    let click = |rt: &mut Runtime<State>, key| {
+        let (x, y) = rt
+            .find(key)
+            .unwrap_or_else(|| panic!("Missing control {key}"));
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+    };
+    let expect = |args| {
+        let request = host
+            .try_recv()
+            .unwrap_or_else(|e| panic!("Expected voice {args}: {e}"));
+        assert_eq!(request.conversation.as_str(), "room");
+        assert_eq!(request.command, crate::view::invoke("voice", args));
+        request.id
+    };
+    click(&mut rt, "voice-settings");
+    let id = expect("settings");
+    rt.state.apply(Event::Reply {
+        request: id,
+        error: None,
+    });
+    click(&mut rt, "voice-start");
+    let id = expect("start");
+    rt.state.apply(Event::Reply {
+        request: id,
+        error: None,
+    });
+    rt.state.apply(Event::BackgroundChanged {
+        conversation: "room".into(),
+        status: Some(BackgroundStatus::new(
+            "Mic › provisional words",
+            "voice",
+            "stop",
+        )),
+    });
+    rt.invalidate();
+    rt.frame(0.);
+    let visible = |rt: &Runtime<State>, words: &str| {
+        rt.elements()
+            .into_iter()
+            .any(|e| e.text.as_deref() == Some(words))
+    };
+    assert!(visible(&rt, "provisional words"));
+    assert_eq!(rt.state.edit.text, "Keep my draft");
+    assert!(rt.find("voice-stop").is_some());
+    rt.key(KeyEvent {
+        key: Key::Text("g".into()),
+        mods: Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+    });
+    rt.frame(0.);
+    let id = expect("stop");
+    rt.state.apply(Event::Reply {
+        request: id,
+        error: None,
+    });
+    rt.state.apply(Event::BackgroundChanged {
+        conversation: "room".into(),
+        status: None,
+    });
+    snap.actors.push(Actor::new("voice:test", "Voice agent"));
+    snap.items.push(Item::Message(Message::new(
+        "spoken",
+        "voice:test",
+        "⏸ Short reply",
+    )));
+    snap.items
+        .push(Item::Message(Message::new("text", "agent", "Tool results")));
+    rt.state.apply(Event::Snapshot(snap));
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(visible(&rt, "Voice agent · interrupted"));
+    assert!(visible(&rt, "Short reply"));
+    assert_eq!(crate::voice::partial(&rt.state), None);
+    rt.frame(1.);
+    assert!(!visible(&rt, "provisional words"));
+    assert_eq!(rt.state.edit.text, "Keep my draft");
+    assert!(rt.find("voice-start").is_some());
+    assert!(host.try_recv().is_err());
+}
+
+#[test]
 fn composer_identifies_each_staged_image_by_its_dimensions() {
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
     snap.can_attach_images = true;

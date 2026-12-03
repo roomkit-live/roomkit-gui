@@ -54,11 +54,15 @@ fn prompt(s: &State, snap: &Snapshot) -> El {
         .disabled(!composer::can_send(s))
         .on_press(State::submit)
         .build(k);
+    let trailing = match crate::voice::controls(s, snap, k) {
+        Some(voice) => row().center_y().gap(4.0).child(voice).child(send),
+        None => send,
+    };
     let field = TextArea::new(&s.edit)
         .plain()
         .auto_grow(1, 4)
         .placeholder("Ask about this project…")
-        .trailing(send);
+        .trailing(trailing);
     let input = row()
         .w_full()
         .min_w(0.0)
@@ -70,7 +74,7 @@ fn prompt(s: &State, snap: &Snapshot) -> El {
         .fill(*SLATE)
         .border(1.0, *LINE)
         .child(text("›").color(*CYAN).a11y_hidden())
-        .child(composer::editor(field, k).grow(1.0).min_w(0.0));
+        .child(composer::editor(s, field, k).grow(1.0).min_w(0.0));
     let mut footer = composer::actions(s, snap, k);
     if !snap.commands.is_empty() {
         footer = footer.child(

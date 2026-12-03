@@ -61,6 +61,11 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         } else {
             body(&m.text)
         };
+        let content = if m.id.as_str().starts_with("voice-input-") {
+            content.color(*CYAN)
+        } else {
+            content
+        };
         let bubble = row()
             .w_full()
             .min_w(0.0)
@@ -80,6 +85,34 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             _ => return bubble,
         };
         return col().w_full().gap(3.0).child(bubble).child(caption(note));
+    }
+    if m.actor.as_str().starts_with("voice:") {
+        let speaker = s.session.actor_name(&m.actor);
+        let (label, words) = if let Some(text) = m.text.strip_prefix("⏸ ") {
+            (format!("{speaker} · interrupted"), text)
+        } else if let Some(text) = m.text.strip_prefix("🔊 ") {
+            (format!("{speaker} · audio"), text)
+        } else {
+            return col()
+                .gap(5.0)
+                .child(caption(speaker))
+                .child(message_markdown(&m.text, k, italic));
+        };
+        let author = row()
+            .center_y()
+            .gap(6.0)
+            .child(
+                rune::icon(&crate::voice::WAVE, 15.0)
+                    .color(*MUTED)
+                    .a11y_hidden(),
+            )
+            .child(caption(label).color(*CYAN));
+        return col()
+            .w_full()
+            .min_w(0.0)
+            .gap(5.0)
+            .child(author)
+            .child(body(words).color(*CYAN).wrap_anywhere());
     }
     let author = row()
         .center_y()

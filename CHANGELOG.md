@@ -7,6 +7,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ### Added
 
+- Hosts offering the voice command get microphone and settings controls in both composers. Ctrl+G starts or ends a call, speech previews preserve the typed draft, and spoken or interrupted replies are identified in the transcript.
+
 - Open and copy Markdown links. Review a delegated permission in its originating conversation and see who requested and decided each action.
 - Complete slash commands and arguments, recall earlier inputs, see shell and image labels, and use Escape to dismiss a list or interrupt work. The native editor recognizes the send-now shortcut.
 - Finished reasoning folds to its duration. Details retain the last context report on refusal and distinguish cache usage, conversation cost and the cost of related tasks.

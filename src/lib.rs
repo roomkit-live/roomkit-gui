@@ -14,6 +14,7 @@ mod state;
 mod theme;
 mod transcript;
 mod view;
+mod voice;
 mod welcome;
 
 pub use history::HistoryLoader;

@@ -10,9 +10,12 @@ use rune::{Color, El, Key, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, TextArea, glyphs};
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let field = TextArea::new(&s.edit)
+    let mut field = TextArea::new(&s.edit)
         .rows(2)
         .placeholder("Write a message…");
+    if let Some(voice) = crate::voice::controls(s, snap, k) {
+        field = field.trailing(voice);
+    }
     let send = primary("Send")
         .icon(&glyphs::ARROW_RIGHT)
         .on_press(State::submit)
@@ -43,7 +46,7 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit) -> El {
         );
     }
     input::with_choices(composer, s, k)
-        .child(editor(field, k))
+        .child(editor(s, field, k))
         .child(footer.child(send))
 }
 
@@ -51,7 +54,39 @@ pub(super) fn can_send(s: &State) -> bool {
     !s.edit.text.trim().is_empty() || !s.session.images().is_empty()
 }
 
-pub(super) fn editor(field: TextArea, k: &Kit) -> El {
+pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
+    let partial = crate::voice::partial(s);
+    let mut area = col().w_full().min_w(0.0);
+    if let Some(words) = partial
+        && s.edit.text.is_empty()
+    {
+        // A placeholder can stream without changing selection, undo, history, or what Enter sends.
+        let mut preview = k.clone();
+        let mut metrics = k
+            .metrics
+            .text_area
+            .unwrap_or_else(|| rune_kit::TextAreaMetrics::kit(k));
+        metrics.style = metrics.style.italic();
+        preview.metrics.text_area = Some(metrics);
+        preview.c.text_faint = *CYAN;
+        return area.child(editor_field(
+            field.placeholder(words).description(words),
+            &preview,
+        ));
+    }
+    area = area.child(editor_field(field, k));
+    if let Some(words) = partial {
+        area = area.child(
+            text(words)
+                .font(k.ty.ui.italic())
+                .color(*CYAN)
+                .wrap_anywhere(),
+        );
+    }
+    area
+}
+
+fn editor_field(field: TextArea, k: &Kit) -> El {
     field
         .width(None)
         .label("Message")

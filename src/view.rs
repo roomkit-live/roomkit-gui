@@ -88,10 +88,21 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                 s.session.notice()
             }));
     };
-    let mut main = col().grow(1.0).min_w(0.0).h_full().child(header(snap));
     let show_history = s.page == Page::History && width < 760.0 && crate::history::offered(s, snap);
     let modal =
         s.modal() || s.closing || show_history || matches!(s.page, Page::Commands | Page::Modes);
+    let show_details = s
+        .details
+        .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
+    let mut band = header(snap);
+    if (modal || (show_details && width < 1000.0)) && crate::voice::status(s).is_some() {
+        band = row()
+            .w_full()
+            .center_y()
+            .child(band.grow(1.0).min_w(0.0))
+            .child(crate::voice::end_button(snap, k));
+    }
+    let mut main = col().grow(1.0).min_w(0.0).h_full().child(band);
     let mut space = if s.closing {
         sheet(
             "Close this conversation?",
@@ -125,15 +136,12 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     } else if snap.items.is_empty()
         && !s.working()
         && s.session.execution_outcome().is_none()
-        && s.session.background().is_none()
+        && s.session.background().is_none_or(|b| b.command == "voice")
     {
         crate::welcome::screen(s, snap, workspace_width, height)
     } else {
         conversation(s, snap, k)
     };
-    let show_details = s
-        .details
-        .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
     if !modal
         && show_details
         && let Some(pane) = crate::sidebar::details(s, snap, k)
@@ -165,6 +173,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     shell
         .child(navigation::rail(s, snap, compact, show_details, k))
         .child(main)
+        .on_key_preview(crate::voice::shortcut)
 }
 
 fn header(snap: &Snapshot) -> El {
@@ -281,7 +290,7 @@ fn activity_status(s: &State, k: &Kit) -> El {
         };
         bar = bar.child(caption(status));
     }
-    if let Some(background) = s.session.background() {
+    if let Some(background) = s.session.background().filter(|b| b.command != "voice") {
         let action = s.session.background_command();
         bar = bar.child(
             Button::new(&background.label)
