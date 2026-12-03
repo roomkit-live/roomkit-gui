@@ -104,7 +104,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .child(band.grow(1.0).min_w(0.0))
             .child(crate::voice::end_button(s, snap, k, false));
     }
-    let mut main = col().grow(1.0).min_w(0.0).h_full().child(band);
+    let main = col().grow(1.0).min_w(0.0).h_full().child(band);
     let details = if !modal && show_details {
         crate::sidebar::details(s, snap, k)
     } else {
@@ -156,25 +156,35 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         };
         conversation(s, snap, k, workspace_width - pane_width)
     };
-    if let Some(pane) = details {
-        space = if width >= 1000.0 {
-            row().grow(1.0).min_h(0.0).child(space).child(pane)
-        } else {
-            pane.w_full()
-        };
-    }
     let notice = if s.error.is_empty() {
         s.session.notice()
     } else {
         &s.error
     };
     if !notice.is_empty() {
-        main = main.child(body(notice).px(24.0).py(4.0));
+        let banner = col()
+            .w_full()
+            .min_w(0.0)
+            .px(24.0)
+            .py(4.0)
+            .child(body(notice).w_full().min_w(0.0).wrap_anywhere());
+        space = col()
+            .grow(1.0)
+            .min_w(0.0)
+            .min_h(0.0)
+            .child(banner)
+            .child(space);
     }
-    main = main.child(space);
+    if let Some(pane) = details {
+        space = if width >= 1000.0 {
+            row().w_full().grow(1.0).min_h(0.0).child(space).child(pane)
+        } else {
+            pane.w_full()
+        };
+    }
     shell
         .child(navigation::rail(s, snap, compact, show_details, k))
-        .child(main)
+        .child(main.child(space))
         .on_key_preview(crate::voice::shortcut)
 }
 
