@@ -159,7 +159,9 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     } else if snap.items.is_empty()
         && !s.working()
         && s.session.execution_outcome().is_none()
-        && s.session.background().is_none_or(|b| b.command == "voice")
+        && s.session
+            .background()
+            .is_none_or(|b| matches!(b.command.as_str(), "voice" | "downloads"))
     {
         crate::welcome::screen(s, snap, workspace_width, height)
     } else {
@@ -318,7 +320,11 @@ fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
         };
         bar = bar.child(caption(status));
     }
-    if let Some(background) = s.session.background().filter(|b| b.command != "voice") {
+    if let Some(background) = s
+        .session
+        .background()
+        .filter(|b| !matches!(b.command.as_str(), "voice" | "downloads"))
+    {
         let action = s.session.background_command();
         bar = bar.child(
             Button::new(&background.label)

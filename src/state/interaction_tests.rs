@@ -459,3 +459,60 @@ fn a_named_markdown_link_opens_and_copies_its_destination() {
     rt.frame(0.);
     assert_eq!(clipboard.text().as_deref().map(String::as_str), Some(URL));
 }
+
+#[test]
+fn downloads_appear_only_in_details_and_the_completed_card_can_be_dismissed() {
+    use roomkit_tui::protocol::{
+        BackgroundStatus, SidebarAction, SidebarContent, SidebarEntry, SidebarSection, SidebarSpec,
+    };
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.commands
+        .push(CommandSpec::new("downloads", "Downloads"));
+    snap.items
+        .push(Item::Message(Message::new("1", "agent", "Hello")));
+    let (mut s, host) = state(snap);
+    s.details = Some(true);
+    let section = |args| {
+        SidebarSection::new(
+            "Model downloads",
+            SidebarContent::Entries {
+                entries: vec![SidebarEntry::new("Example model")],
+            },
+        )
+        .with_action(SidebarAction::new("downloads", args))
+    };
+    let sidebar = |args| Event::SidebarChanged {
+        conversation: "room".into(),
+        sidebar: Some(SidebarSpec::new("Session", vec![section(args)])),
+    };
+    s.apply(sidebar(""));
+    s.apply(Event::BackgroundChanged {
+        conversation: "room".into(),
+        status: Some(BackgroundStatus::new("Mirai 90%", "downloads", "")),
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (1320., 740.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Example model"))
+    );
+    assert!(
+        !rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Mirai 90%")
+                || e.label.as_deref() == Some("Dismiss completed downloads"))
+    );
+    rt.state.apply(sidebar("dismiss batch"));
+    rt.invalidate();
+    rt.frame(0.);
+    let (x, y) = rt.find("dismiss-downloads").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("downloads", "dismiss batch")
+    );
+}

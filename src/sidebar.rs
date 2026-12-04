@@ -86,14 +86,31 @@ fn section_view(s: &State, snap: &Snapshot, section: &SidebarSection, k: &Kit) -
         .w_full()
         .center_y()
         .child(section_label(&section.title).min_w(0.0).grow(1.0));
-    card = card.child(action_row(
-        title,
-        &section.title,
-        "",
-        section.action.as_ref(),
-        snap,
-        k,
-    ));
+    if let Some(action) = section
+        .action
+        .as_ref()
+        .filter(|a| a.command == "downloads" && a.arguments.starts_with("dismiss "))
+    {
+        let action = action.clone();
+        let room = snap.conversation.clone();
+        let dismiss = IconButton::new(k.glyph.close)
+            .variant(IconButtonVariant::GhostMuted)
+            .label("Dismiss completed downloads")
+            .help("Dismiss completed downloads")
+            .on_press(move |s: &mut State| invoke_offered(s, &room, &action))
+            .build(k)
+            .key("dismiss-downloads");
+        card = card.child(title.child(dismiss));
+    } else {
+        card = card.child(action_row(
+            title,
+            &section.title,
+            "",
+            section.action.as_ref(),
+            snap,
+            k,
+        ));
+    }
     match &section.content {
         SidebarContent::Agent => card = card.child(agent(s, snap)),
         SidebarContent::Context => card = card.child(context::usage(s, &[], None, k)),
@@ -193,15 +210,38 @@ fn action_row(
         return line;
     };
     let room = snap.conversation.clone();
-    k.interactive(line.py(2.0).radius(4.0).child(icon(k.glyph.caret_right, 14.0).color(*LIGHT).a11y_hidden()))
-        .role("button").label(label).description(description).focusable(true).on_press(move |s: &mut State| {
-            if s.modal() || s.details == Some(false) || s.closing || !s.session.snapshot().is_some_and(|v| v.conversation == room) {
-                return;
-            }
-            let offered = s.session.sidebar().is_some_and(|bar| bar.spec().sections.iter().any(|sec| {
-                sec.action.as_ref() == Some(&action) || matches!(&sec.content,
-                    SidebarContent::Entries { entries } if entries.iter().any(|e| e.action.as_ref() == Some(&action)))
-            }));
-            if offered { s.send(invoke(&action.command, &action.arguments)); }
-        })
+    k.interactive(
+        line.py(2.0)
+            .radius(4.0)
+            .child(icon(k.glyph.caret_right, 14.0).color(*LIGHT).a11y_hidden()),
+    )
+    .role("button")
+    .label(label)
+    .description(description)
+    .focusable(true)
+    .on_press(move |s: &mut State| invoke_offered(s, &room, &action))
+}
+
+fn invoke_offered(
+    s: &mut State,
+    room: &roomkit_tui::protocol::ConversationId,
+    action: &SidebarAction,
+) {
+    if s.modal()
+        || s.details == Some(false)
+        || s.closing
+        || !s
+            .session
+            .snapshot()
+            .is_some_and(|v| &v.conversation == room)
+    {
+        return;
+    }
+    let offered = s.session.sidebar().is_some_and(|bar| bar.spec().sections.iter().any(|sec| {
+        sec.action.as_ref() == Some(action) || matches!(&sec.content,
+            SidebarContent::Entries { entries } if entries.iter().any(|e| e.action.as_ref() == Some(action)))
+    }));
+    if offered {
+        s.send(invoke(&action.command, &action.arguments));
+    }
 }
