@@ -7,7 +7,7 @@ use roomkit_tui::{
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use std::num::NonZeroUsize;
 
-fn profile() -> (State, Host) {
+fn profile(extra: Vec<FormField>) -> (State, Host) {
     let (client, host) = connection(NonZeroUsize::MIN);
     let mut s = State::connected(client, SessionObserver::default(), Default::default());
     s.agent_tools = vec![
@@ -19,7 +19,7 @@ fn profile() -> (State, Host) {
     let mut snapshot = Snapshot::new("room", "Workspace", Actor::new("code", "Code"));
     snapshot.commands.push(CommandSpec::new("agents", "Agents"));
     s.apply(Event::Snapshot(snapshot));
-    let form = FormSpec::new(
+    let mut form = FormSpec::new(
         "profile",
         "agents",
         "Agent profile",
@@ -35,6 +35,7 @@ fn profile() -> (State, Host) {
             FormField::new("tools", "Tools", FieldKind::Text).with_value("read, shell"),
         ],
     );
+    form.fields.extend(extra);
     s.apply(Event::Form {
         conversation: "room".into(),
         form,
@@ -63,7 +64,7 @@ fn save(rt: &mut Runtime<State>) {
 #[test]
 fn filtered_tools_round_trip_across_tabs_at_both_window_widths() {
     for width in [620.0, 1240.0] {
-        let (s, host) = profile();
+        let (s, host) = profile(vec![]);
         let mut rt = Runtime::new(s, crate::view::window, (width, 740.), Env::new(true, 1.));
         rt.frame(0.);
         click(&mut rt, "segment2");
@@ -92,7 +93,7 @@ fn filtered_tools_round_trip_across_tabs_at_both_window_widths() {
 
 #[test]
 fn validation_reveals_the_missing_field_and_cancel_discards_tool_changes() {
-    let (mut s, host) = profile();
+    let (mut s, host) = profile(vec![]);
     s.dialogs.edits[1].replace_text("");
     let mut rt = Runtime::new(s, crate::view::window, (900., 670.), Env::new(true, 1.));
     rt.frame(0.);
@@ -108,4 +109,37 @@ fn validation_reveals_the_missing_field_and_cancel_discards_tool_changes() {
     rt.frame(0.);
     assert!(rt.state.dialogs.hidden);
     assert!(host.try_recv().is_err());
+}
+
+#[test]
+fn gguf_controls_are_editable_on_the_model_tab() {
+    let (s, host) = profile(vec![
+        FormField::new("temperature", "Temperature", FieldKind::Text).with_value("0.8"),
+        FormField::new(
+            "preserve_thinking",
+            "Preserve thinking",
+            FieldKind::Choice {
+                choices: vec![Choice::new("default", "Model default")],
+            },
+        )
+        .with_value("default"),
+    ]);
+    let generation = s.dialogs.generation;
+    let temperature = format!("field-{generation}-4");
+    let thinking = format!("select-{generation}-5");
+    let mut rt = Runtime::new(s, crate::view::window, (1024., 840.), Env::new(true, 1.));
+    rt.frame(0.);
+    assert!(rt.find(&temperature).is_none());
+    assert!(rt.find(&thinking).is_none());
+    click(&mut rt, "segment1");
+    assert!(rt.find(&temperature).is_some());
+    assert!(rt.find(&thinking).is_some());
+    rt.state.dialogs.edits[4].replace_text("0.7");
+    click(&mut rt, "segment0");
+    save(&mut rt);
+    let Command::SubmitForm { values, .. } = host.try_recv().unwrap().command else {
+        panic!("expected profile submission")
+    };
+    assert_eq!(values.get("temperature"), Some("0.7"));
+    assert_eq!(values.get("preserve_thinking"), Some("default"));
 }

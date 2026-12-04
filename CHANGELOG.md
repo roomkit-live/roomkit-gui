@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The agent editor groups GGUF sampling and thinking controls supplied by the host under **Model → Advanced GGUF settings**.
+
 - The macOS window uses wgpu’s Metal presenter to keep the composer responsive during local inference.
 
 ### Added

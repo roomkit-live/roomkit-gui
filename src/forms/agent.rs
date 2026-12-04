@@ -11,6 +11,18 @@ use roomkit_tui::protocol::{FieldKind, FormSpec};
 use rune::{El, ScrollSpec, TextStyle, col, el, row, text};
 use rune_kit::{Checkbox, Kit, SegmentedControl, TextInput};
 
+const GGUF_FIELDS: &[&str] = &[
+    "temperature",
+    "top_p",
+    "top_k",
+    "min_p",
+    "presence_penalty",
+    "repetition_penalty",
+    "reasoning_effort",
+    "enable_thinking",
+    "preserve_thinking",
+];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum AgentTab {
     #[default]
@@ -25,6 +37,7 @@ impl AgentTab {
     pub(super) fn for_field(name: &str) -> Self {
         match name {
             "tools" => Self::Tools,
+            name if GGUF_FIELDS.contains(&name) => Self::Model,
             "provider" | "model" | "effort" | "vision" | "context" | "output"
             | "thinking_budget" => Self::Model,
             _ => Self::General,
@@ -145,25 +158,44 @@ fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
         ],
         _ => &[
             ("Connection", &["provider", "model"]),
+            ("Advanced GGUF settings", GGUF_FIELDS),
             ("Capabilities", &["effort", "vision"]),
             ("Token limits", &["context", "output", "thinking_budget"]),
         ],
     };
-    for (title, names) in sections {
+    let changed = |name: &str| {
+        spec.fields
+            .iter()
+            .zip(&s.dialogs.edits)
+            .find(|(f, edit)| f.name == name && edit.text.trim() != f.value)
+            .map(|(f, _)| f.value.as_str())
+    };
+    for &(title, names) in sections {
+        let gguf = names == GGUF_FIELDS;
+        if gguf && changed("provider").is_some() {
+            continue;
+        }
         let mut grid = el()
             .w_full()
             .min_w(0.0)
             .equal_columns(columns.min(names.len()))
             .gap(16.0);
         let mut added = false;
-        for name in *names {
+        for name in names {
             if let Some(index) = spec.fields.iter().position(|f| f.name == *name) {
                 grid = grid.child(editor_field(s, spec, index, k));
                 added = true;
             }
         }
         if added {
-            body = body.child(group(title, grid));
+            let content = if gguf && let Some(model) = changed("model").filter(|m| !m.is_empty()) {
+                col().w_full().gap(12.0)
+                    .child(caption(format!("These settings apply to {model}. Save and reopen to edit the newly selected GGUF.")))
+                    .child(grid)
+            } else {
+                grid
+            };
+            body = body.child(group(title, content));
         }
     }
     // Hosts can extend the profile. Keep new fields editable on the General tab.
