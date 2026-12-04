@@ -166,9 +166,8 @@ fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     let changed = |name: &str| {
         spec.fields
             .iter()
-            .zip(&s.dialogs.edits)
-            .find(|(f, edit)| f.name == name && edit.text.trim() != f.value)
-            .map(|(f, _)| f.value.as_str())
+            .position(|field| field.name == name)
+            .and_then(|index| s.dialogs.original_if_changed(index))
     };
     for &(title, names) in sections {
         let gguf = names == GGUF_FIELDS;

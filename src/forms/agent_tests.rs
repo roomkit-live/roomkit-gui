@@ -123,6 +123,17 @@ fn gguf_controls_are_editable_on_the_model_tab() {
             },
         )
         .with_value("default"),
+        FormField::new(
+            "provider",
+            "Provider",
+            FieldKind::Choice {
+                choices: vec![
+                    Choice::new("local", "Local llama.cpp"),
+                    Choice::new("hosted", "Hosted"),
+                ],
+            },
+        )
+        .with_value("local"),
     ]);
     let generation = s.dialogs.generation;
     let temperature = format!("field-{generation}-4");
@@ -134,6 +145,14 @@ fn gguf_controls_are_editable_on_the_model_tab() {
     click(&mut rt, "segment1");
     assert!(rt.find(&temperature).is_some());
     assert!(rt.find(&thinking).is_some());
+    rt.state.dialogs.edits[6].replace_text("hosted");
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(rt.find(&temperature).is_none());
+    rt.state.dialogs.edits[6].replace_text("local");
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(rt.find(&temperature).is_some());
     rt.state.dialogs.edits[4].replace_text("0.7");
     click(&mut rt, "segment0");
     save(&mut rt);

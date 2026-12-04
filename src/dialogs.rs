@@ -30,6 +30,11 @@ impl Dialogs {
         }
     }
 
+    pub fn original_if_changed(&self, index: usize) -> Option<&str> {
+        let initial = self.initial_values.get(index)?.as_str();
+        (self.edits.get(index)?.text.trim() != initial).then_some(initial)
+    }
+
     pub fn blocks_navigation(&self, session: &Session) -> bool {
         !self.hidden
             && (session.panel().is_some()
