@@ -43,6 +43,14 @@ impl State {
             .then(|| self.session.menu())
     }
 
+    /// Send the open search's query once typing paused.
+    pub(crate) fn request_search(&mut self) -> bool {
+        let now = self.epoch.elapsed();
+        self.client
+            .as_ref()
+            .is_some_and(|client| roomkit_tui::request_search(&mut self.session, client, now))
+    }
+
     pub(super) fn request_choices(&mut self) -> bool {
         self.composer_choices().is_some()
             && self

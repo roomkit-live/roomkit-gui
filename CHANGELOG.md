@@ -9,6 +9,14 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ### Added
 
+- A host's live search opens as a search field with results below it. Results
+  follow the typing after a short pause, with a spinner while the host answers,
+  "No results." when nothing matches and the host's error when it refuses.
+  The field opens with the host's query already typed.
+
+- Choice lists highlight an entry: Up and Down move the highlight and Enter
+  opens it, without leaving the filter or search field.
+
 - Hosts can provide a grouped tool catalogue with `Workspace::with_agent_tools`. The full-page agent editor offers searchable checkboxes, model settings and profile details.
 
 - Desktop replies start on one line and grow to six as you type. The single-line toolbar groups conversation settings on the left and voice controls on the right, with a centered AI reminder. The waveform animates during speech.

@@ -10,6 +10,8 @@ pub(crate) struct Dialogs {
     pub edits: Vec<TextEdit>,
     initial_values: Vec<String>,
     pub filter: TextEdit,
+    /// Entry of the open selector highlighted by the keyboard.
+    pub choice: usize,
     pub agent_tab: crate::forms::AgentTab,
     pub open_choice: Option<usize>,
     pub answers: Vec<(BTreeSet<usize>, TextEdit)>,
@@ -58,6 +60,19 @@ impl Dialogs {
                         .snapshot()
                         .is_some_and(|s| s.commands.iter().any(|c| c.name == *command))
             }
+            Event::Search {
+                conversation,
+                search,
+            } => {
+                Some(conversation) == room
+                    && session
+                        .snapshot()
+                        .is_some_and(|s| s.commands.iter().any(|c| c.name == search.command))
+            }
+            Event::SearchResults { .. } => {
+                self.choice = 0;
+                false
+            }
             Event::Form { conversation, form } => {
                 Some(conversation) == room
                     && session
@@ -99,7 +114,11 @@ impl Dialogs {
             self.hidden = false;
             self.form_done = false;
             self.saved_form = None;
-            self.filter = TextEdit::default();
+            self.filter = match event {
+                Event::Search { search, .. } => TextEdit::new(search.query.clone()),
+                _ => TextEdit::default(),
+            };
+            self.choice = 0;
             self.agent_tab = Default::default();
             self.open_choice = None;
         }

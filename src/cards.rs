@@ -1,8 +1,8 @@
 use crate::state::State;
-use crate::theme::{caption, choice_grid, list_row, panel};
+use crate::theme::{LIGHT, caption, choice_grid, highlighted_row, panel};
 use crate::view::{body, button, invoke, sheet};
 use roomkit_tui::protocol::{Choice, Decision, Permission};
-use rune::{El, col, row};
+use rune::{El, Key, KeyEvent, Tx, col, row};
 use rune_kit::{Kit, TextInput};
 use std::time::Instant;
 
@@ -24,7 +24,7 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         let spec = panel.spec();
         let mut card = col().gap(6.0).child(body(&spec.body));
         for choice in &spec.actions {
-            card = card.child(choice_button(choice, &spec.command, generation, k));
+            card = card.child(choice_button(choice, &spec.command, generation, false, k));
         }
         let close = close_action(&spec.command, Some(&spec.dismiss), generation);
         return Some(
@@ -38,30 +38,54 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         );
     }
     let picker = s.session.picker()?;
-    if let Some(menu) = crate::menus::profile_menu(s, picker, columns, k) {
+    let search = picker.is_search();
+    if !search && let Some(menu) = crate::menus::profile_menu(s, picker, columns, k) {
         return Some(menu);
     }
-    let filter = TextInput::new(&s.dialogs.filter)
+    let mut filter = TextInput::new(&s.dialogs.filter)
         .width(None)
-        .label("Filter choices")
-        .placeholder("Filter choices")
         .on_edit(|s: &mut State| &mut s.dialogs.filter)
-        .build(k)
-        .key("choice-filter");
-    let query = s.dialogs.filter.text.trim().to_lowercase();
+        .on_change(|s: &mut State, _: &mut Tx| filter_changed(s))
+        .on_key(choice_key);
+    filter = if search {
+        let hint = match picker.placeholder() {
+            "" => "Search",
+            hint => hint,
+        };
+        let filter = filter
+            .label("Search")
+            .placeholder(hint)
+            .leading_icon(k.glyph.search)
+            .clear_button();
+        if picker.searching() {
+            filter.trailing(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k))
+        } else {
+            filter
+        }
+    } else {
+        filter.label("Filter choices").placeholder("Filter choices")
+    };
+    let filter = filter.build(k).key("choice-filter");
+    let shown = shown_choices(s);
     let mut list = choice_grid(columns);
-    let mut matches = picker
-        .entries()
-        .into_iter()
-        .filter(|c| {
-            c.label.to_lowercase().contains(&query) || c.description.to_lowercase().contains(&query)
-        })
-        .peekable();
-    if matches.peek().is_none() {
-        list = list.child(caption("No matching choices."));
+    if let Some(error) = picker.search_error() {
+        list = list.child(caption(error));
+    } else if shown.is_empty() {
+        list = list.child(caption(match (search, picker.searching()) {
+            (true, true) => "Searching…",
+            (true, false) => "No results.",
+            (false, _) => "No matching choices.",
+        }));
     }
-    for choice in matches {
-        list = list.child(choice_button(choice, picker.command(), generation, k));
+    for (index, choice) in shown.iter().enumerate() {
+        let highlighted = index == s.dialogs.choice;
+        list = list.child(choice_button(
+            choice,
+            picker.command(),
+            generation,
+            highlighted,
+            k,
+        ));
     }
     let close = close_action(picker.command(), None, generation);
     Some(
@@ -83,12 +107,78 @@ pub(crate) fn visible(s: &State, generation: u64) -> bool {
         && s.session.question().is_none()
 }
 
-fn choice_button(choice: &Choice, name: &str, generation: u64, k: &Kit) -> El {
+fn choice_button(choice: &Choice, name: &str, generation: u64, highlighted: bool, k: &Kit) -> El {
     let activate = activate(name, &choice.value, generation);
-    list_row(&choice.label, &choice.description, false, k, move |s, _| {
-        activate(s)
-    })
-    .key(format!("choice-{generation}-{}", choice.value))
+    highlighted_row(
+        &choice.label,
+        &choice.description,
+        highlighted,
+        k,
+        move |s, _| activate(s),
+    )
+    .key(choice_key_name(generation, &choice.value))
+}
+
+fn choice_key_name(generation: u64, value: &str) -> String {
+    format!("choice-{generation}-{value}")
+}
+
+/// The open selector's entries as shown: a search shows its host's results,
+/// other selectors what matches the filter.
+fn shown_choices(s: &State) -> Vec<Choice> {
+    let Some(picker) = s.session.picker() else {
+        return Vec::new();
+    };
+    let entries = picker.entries().into_iter();
+    if picker.is_search() {
+        return entries.cloned().collect();
+    }
+    let query = s.dialogs.filter.text.trim().to_lowercase();
+    entries
+        .filter(|c| {
+            c.label.to_lowercase().contains(&query) || c.description.to_lowercase().contains(&query)
+        })
+        .cloned()
+        .collect()
+}
+
+/// The highlight starts over, and a search sends what is typed after a pause.
+fn filter_changed(s: &mut State) {
+    s.dialogs.choice = 0;
+    if s.session.picker().is_some_and(|p| p.is_search()) {
+        let text = s.dialogs.filter.text.clone();
+        s.session.set_picker_filter(&text);
+    }
+}
+
+/// Up and Down move the highlight; Enter chooses the highlighted entry.
+fn choice_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
+    if key.mods.ctrl || key.mods.cmd || key.mods.alt || key.mods.shift {
+        return false;
+    }
+    let shown = shown_choices(s);
+    let generation = s.dialogs.generation;
+    match key.key {
+        Key::Up | Key::Down if !shown.is_empty() => {
+            let count = shown.len();
+            let current = s.dialogs.choice.min(count - 1);
+            s.dialogs.choice = if key.key == Key::Up {
+                (current + count - 1) % count
+            } else {
+                (current + 1) % count
+            };
+            tx.scroll_into_view(choice_key_name(generation, &shown[s.dialogs.choice].value));
+            true
+        }
+        Key::Enter => {
+            let name = s.session.picker().map(|p| p.command().to_owned());
+            if let (Some(name), Some(choice)) = (name, shown.get(s.dialogs.choice)) {
+                activate(&name, &choice.value, generation)(s);
+            }
+            true
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn activate(name: &str, value: &str, generation: u64) -> impl Fn(&mut State) + use<> {
@@ -202,4 +292,73 @@ fn permission(s: &State, p: &Permission, k: &Kit) -> El {
         card.child(body(literal(&p.detail))),
         actions,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        reason = "Fixtures fail the test on invalid state"
+    )]
+
+    use super::*;
+    use roomkit_tui::protocol::{Actor, Command, CommandSpec, Event, SearchSpec, Snapshot};
+    use roomkit_tui::{SessionObserver, connection};
+    use rune::Mods;
+    use std::num::NonZeroUsize;
+
+    fn press(s: &mut State, key: Key) -> bool {
+        let key = KeyEvent {
+            key,
+            mods: Mods::default(),
+        };
+        choice_key(s, &key, &mut Tx::default())
+    }
+
+    #[test]
+    fn a_search_sends_its_opening_query_and_enter_opens_the_highlighted_result() {
+        let (client, host) = connection(NonZeroUsize::new(8).unwrap());
+        let mut s = State::connected(client, SessionObserver::default(), Default::default());
+        let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
+        snap.commands.push(CommandSpec::new("models", "Models"));
+        s.apply(Event::Snapshot(snap));
+        s.apply(Event::Search {
+            conversation: "room".into(),
+            search: SearchSpec::new("hub", "models", "Search Hugging Face").with_query("qwen"),
+        });
+        assert_eq!(s.dialogs.filter.text, "qwen");
+        assert!(s.request_search());
+        let query = host.try_recv().unwrap();
+        assert_eq!(
+            query.command,
+            Command::Search {
+                name: "models".into(),
+                search: "hub".into(),
+                query: "qwen".into()
+            }
+        );
+        assert!(!press(&mut s, Key::Down), "No result to move to yet");
+        s.apply(Event::Reply {
+            request: query.id,
+            error: None,
+        });
+        s.apply(Event::SearchResults {
+            conversation: "room".into(),
+            request: query.id,
+            search: "hub".into(),
+            choices: vec![
+                Choice::new("repo owner/first", "owner/first"),
+                Choice::new("repo owner/second", "owner/second"),
+            ],
+        });
+        assert!(press(&mut s, Key::Down));
+        assert!(press(&mut s, Key::Enter));
+        assert_eq!(
+            host.try_recv().unwrap().command,
+            Command::Invoke {
+                name: "models".into(),
+                arguments: "repo owner/second".into()
+            }
+        );
+    }
 }

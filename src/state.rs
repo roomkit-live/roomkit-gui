@@ -135,6 +135,7 @@ impl State {
         }
         changed |= crate::removal::poll(self);
         changed |= self.request_choices();
+        changed |= self.request_search();
         changed |= self.advance_send_now();
         changed |= self.tick_working_clock();
         if let Some(snap) = self.session.snapshot()

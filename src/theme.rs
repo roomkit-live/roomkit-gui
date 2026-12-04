@@ -109,6 +109,28 @@ pub fn list_row(
     k: &Kit,
     action: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
+    styled_row(label, detail, selected, selected, k, action)
+}
+
+/// A list row highlighted by the keyboard, without the check of a current value.
+pub fn highlighted_row(
+    label: &str,
+    detail: &str,
+    highlighted: bool,
+    k: &Kit,
+    action: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    styled_row(label, detail, false, highlighted, k, action)
+}
+
+fn styled_row(
+    label: &str,
+    detail: &str,
+    checked: bool,
+    selected: bool,
+    k: &Kit,
+    action: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
     let mut copy = col().grow(1.0).min_w(0.0).gap(3.0).child(
         text(label)
             .color(if selected { *LIGHT } else { *INK })
@@ -118,7 +140,7 @@ pub fn list_row(
     if !detail.is_empty() {
         copy = copy.child(caption(detail));
     }
-    let glyph = if selected {
+    let glyph = if checked {
         k.glyph.check
     } else {
         k.glyph.caret_right
