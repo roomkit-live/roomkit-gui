@@ -13,7 +13,7 @@ publish = false
 
 [dependencies]
 base64 = "0.23"
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "98c0dc1435346ce37ef7b87c8aa025bdbb820374" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "3180c730ec39c3210df65e270c6cb0f5b091fb07" }
 # Use Rune's native window, text, image and accessibility features. The
 # conversation view has no audio player and does not need the Ogg codecs.
 rune = { git = "https://github.com/anomalyco/rune", rev = "7aab8c1fde2fcf229f5bc3a6f2fec5aee5e9d7d3", default-features = false, features = [
