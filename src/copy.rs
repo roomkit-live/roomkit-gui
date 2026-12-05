@@ -33,6 +33,9 @@ pub(crate) fn markdown(md: Markdown, k: &Kit) -> Markdown {
         };
         frame_view(card, lang, action, frame.source, &code_kit)
     })
+    // All windows use the same RoomKit kit. The button depends only on the fence's source
+    // and language, which Rune tracks when memoizing a settled code block.
+    .code_frame_key("roomkit-code-frame")
     .diff_frame(move |card, frame| frame_view(card, "diff", "Copy patch", frame.source, &diff_kit))
 }
 

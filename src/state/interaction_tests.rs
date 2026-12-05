@@ -733,6 +733,64 @@ fn block_buttons_copy_only_their_own_source() {
 }
 
 #[test]
+fn a_long_streaming_reply_updates_its_copy_button_and_settles_its_markdown() {
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    snap.active_run = Some("run".into());
+    snap.items
+        .push(Item::Message(Message::new("old", "agent", "**Earlier")));
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(
+        s,
+        |s, _| crate::transcript::transcript(s, s.session.snapshot().unwrap(), &s.kit),
+        (700., 2200.),
+        Env::new(true, 1.),
+    );
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    let delta = |text: &str| Event::TextDelta {
+        conversation: "room".into(),
+        actor: "agent".into(),
+        message: "draft".into(),
+        run: "run".into(),
+        text: text.into(),
+    };
+    let has_text = |rt: &Runtime<State>, value: &str| {
+        rt.elements().iter().any(|e| {
+            !e.exiting
+                && e.text
+                    .as_ref()
+                    .is_some_and(|t| t.trim_matches(['\u{2066}', '\u{2069}']) == value)
+        })
+    };
+    let prefix = (0..35)
+        .map(|i| format!("Paragraph {i}\n\n"))
+        .collect::<String>();
+    let source = format!("{prefix}```sh\necho one");
+    rt.state.apply(delta(&source));
+    rt.frame(0.);
+    press_label(&mut rt, "Copy command");
+    assert_eq!(clipboard.text().unwrap().trim_end(), "echo one");
+
+    let tail = " two\n```\n\n**Latest";
+    rt.state.apply(delta(tail));
+    rt.invalidate();
+    rt.frame(0.);
+    press_label(&mut rt, "Copy command");
+    assert_eq!(clipboard.text().unwrap().trim_end(), "echo one two");
+    assert!(has_text(&rt, "**Earlier"));
+    assert!(has_text(&rt, "Latest"));
+
+    rt.state.apply(Event::MessageFinalized {
+        conversation: "room".into(),
+        draft: "draft".into(),
+        message: Message::new("stored", "agent", source + tail),
+    });
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(has_text(&rt, "**Latest"));
+}
+
+#[test]
 fn a_shell_call_copies_the_command_without_the_display_prefix_or_output() {
     use roomkit_tui::protocol::{ToolCall, ToolState};
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));

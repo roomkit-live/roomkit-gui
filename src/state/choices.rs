@@ -163,4 +163,49 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn a_recipient_can_be_selected_at_the_right_edge_of_the_suggestions() {
+        let (mut s, host) = fixture();
+        edit(&mut s, "@");
+        assert!(s.request_choices());
+        let lookup = host.try_recv().unwrap();
+        s.apply(Event::InputChoices {
+            conversation: "room".into(),
+            request: lookup.id,
+            choices: (0..16)
+                .map(|i| Choice::new(format!("peer:{i:02}"), format!("Recipient {i:02}")))
+                .collect(),
+        });
+        let mut rt = rune::Runtime::new(
+            s,
+            |s, _| crate::composer::input::with_choices(rune::col().w_full(), s, &s.kit),
+            (340., 390.),
+            rune::Env::new(true, 1.),
+        );
+        for _ in 0..90 {
+            rt.frame(1. / 60.);
+        }
+        let nodes = rt.elements();
+        let row = nodes
+            .iter()
+            .find(|n| n.key.as_deref() == Some("composer-choices-0"))
+            .unwrap()
+            .target;
+        let x = row[0] + row[2] - 3.;
+        let y = row[1] + row[3] / 2.0;
+        rt.pointer_move(x, y);
+        rt.frame(1. / 60.);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1. / 60.);
+        let value = host.try_recv().ok().map(|r| r.command);
+        assert_eq!(
+            value,
+            Some(Command::Invoke {
+                name: "message".into(),
+                arguments: "peer:00".into()
+            })
+        );
+    }
 }

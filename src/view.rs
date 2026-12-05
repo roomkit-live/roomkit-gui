@@ -44,11 +44,11 @@ pub(crate) fn invoke(name: &str, arg: &str) -> Command {
 }
 
 pub(crate) fn markdown(content: &str, k: &Kit) -> El {
-    message_markdown(content, k, false)
+    message_markdown(content, k, false, false)
 }
 
-pub(crate) fn message_markdown(content: &str, k: &Kit, italic: bool) -> El {
-    let mut md = Markdown::new(content);
+pub(crate) fn message_markdown(content: &str, k: &Kit, italic: bool, streaming: bool) -> El {
+    let mut md = Markdown::new(content).streaming(streaming);
     if italic {
         md = md.style(rune_kit::MarkdownStyle::from_kit(k).body_font(k.ty.body.italic()));
     }

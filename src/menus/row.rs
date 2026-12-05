@@ -4,8 +4,8 @@ use crate::{
     navigation::{EDIT, MODELS, MORE, TRASH},
     theme::*,
 };
-use rune::{El, Icon, TextStyle, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
+use rune::{El, Icon, TextStyle, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, ListRow};
 
 pub(super) fn choice_row(
     entry: &Entry<'_>,
@@ -40,19 +40,17 @@ pub(super) fn choice_row(
             .child(select)
             .child(caption(&c.description).min_w(0.0).wrap_anywhere());
     }
-    let ink = match entry.role {
-        ChoiceRole::Destructive => k.c.danger.fg,
-        _ => *INK,
-    };
     let editor = entry.edit.as_deref().filter(|_| saved);
-    let mut line = row()
-        .min_w(0.)
-        .grow(1.)
-        .center_y()
-        .gap(10.)
-        .px(12.)
-        .py(10.)
-        .radius(8.);
+    let mut card = ListRow::new(label)
+        .key(format!("choice-{generation}-{}", c.value))
+        .description(&c.description)
+        .control_size(ControlSize::Large)
+        .selected(active);
+    if entry.role == ChoiceRole::Destructive {
+        let title = label.to_owned();
+        let danger = k.c.danger.fg;
+        card = card.title_with(move |font, _| text(title).font(font).color(danger).wrap_anywhere());
+    }
     let leading = match entry.role {
         ChoiceRole::Edit => Some(&EDIT),
         ChoiceRole::Models => Some(&MODELS),
@@ -61,38 +59,21 @@ pub(super) fn choice_row(
         _ => None,
     };
     if let Some(glyph) = leading {
-        line = line.child(
-            icon(glyph, 18.)
-                .color(if entry.role == ChoiceRole::Destructive {
-                    ink
-                } else {
-                    *LIGHT
-                })
-                .a11y_hidden(),
-        );
+        let color = if entry.role == ChoiceRole::Destructive {
+            k.c.danger.fg
+        } else {
+            *LIGHT
+        };
+        card = card.leading(icon(glyph, 18.).color(color));
     }
-    let mut copy = col().min_w(0.0).grow(1.0).gap(3.0).child(
-        text(label)
-            .font(TextStyle::new(14.0, 600.0))
-            .color(ink)
-            .wrap_anywhere(),
-    );
-    if !c.description.is_empty() {
-        copy = copy.child(caption(&c.description).wrap_anywhere().max_lines(2));
-    }
-    line = line.child(copy.a11y_hidden());
     if active {
-        line = line.child(
-            text("In use")
-                .font(TextStyle::new(11.0, 600.0))
-                .color(*LIGHT)
-                .a11y_hidden(),
-        );
+        card =
+            card.trailing_accessory(text("In use").font(TextStyle::new(11., 600.)).color(*LIGHT));
     }
-    let arrow = if editor.is_some() {
-        &EDIT
+    card = if editor.is_some() {
+        card.trailing_accessory(icon(&EDIT, 15.).color(*MUTED))
     } else {
-        k.glyph.caret_right
+        card.chevron()
     };
     // A host can offer a configured entry as Cancel on its removal confirmation.
     // Desktop shortcuts return to the catalogue instead of reopening the actions menu.
@@ -104,31 +85,7 @@ pub(super) fn choice_row(
     } else {
         editor.unwrap_or(&c.value)
     };
-    let primary = k
-        .interactive(line.child(icon(arrow, 15.).color(*MUTED).a11y_hidden()))
-        .role("button")
-        .label(label)
-        .description(if active {
-            format!("In use. {}", c.description)
-        } else {
-            c.description.clone()
-        })
-        .help(if editor.is_some() {
-            format!("Edit {label}")
-        } else {
-            c.description.clone()
-        })
-        .focusable(true)
-        .key(format!("choice-{generation}-{}", c.value))
-        .on_press(activate_entry(name, &c.value, target, generation));
-    let mut card = row().w_full().min_w(0.).center_y().radius(8.);
-    card = if saved {
-        card.fill(if active { *ACTIVE } else { *SLATE })
-            .border(1., if active { *INDIGO } else { *LINE })
-    } else {
-        card.border_sides([0., 0., 1., 0.], *LINE)
-    };
-    card = card.child(primary);
+    card = card.on_press(activate_entry(name, &c.value, target, generation));
     if saved && let Some(actions) = &entry.actions {
         for action in actions {
             let (glyph, label, target, disabled) = match action {
@@ -147,7 +104,7 @@ pub(super) fn choice_row(
                 }
                 ProfileAction::Remove(value) => (&TRASH, format!("Delete {label}"), value, false),
             };
-            card = card.child(
+            card = card.trailing(
                 IconButton::new(glyph)
                     .variant(IconButtonVariant::GhostMuted)
                     .control_size(ControlSize::Small)
@@ -159,10 +116,9 @@ pub(super) fn choice_row(
                     .key(format!("action-{generation}-{target}")),
             );
         }
-        card = card.pr(6.);
     } else if editor.is_some() {
         let more = format!("More actions for {label}");
-        card = card.pr(6.).child(
+        card = card.trailing(
             IconButton::new(&MORE)
                 .variant(IconButtonVariant::GhostMuted)
                 .control_size(ControlSize::Small)
@@ -173,5 +129,24 @@ pub(super) fn choice_row(
                 .key(format!("more-{generation}-{}", c.value)),
         );
     }
-    card
+    let mut card = card.build(k).min_w(0.);
+    // With shortcuts Rune supplies a separate primary button. Otherwise the whole
+    // row is the button, including standalone actions such as Delete and Cancel.
+    let shortcuts = saved
+        && entry
+            .actions
+            .as_ref()
+            .map_or(editor.is_some(), |a| !a.is_empty());
+    if !shortcuts {
+        card = card.role("button");
+    }
+    if editor.is_some() {
+        card = card.help(format!("Edit {label}"));
+    }
+    if saved {
+        card.fill(if active { *ACTIVE } else { *SLATE })
+            .border(1., if active { *INDIGO } else { *LINE })
+    } else {
+        card.border_sides([0., 0., 1., 0.], *LINE)
+    }
 }

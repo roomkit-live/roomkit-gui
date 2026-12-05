@@ -83,6 +83,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         };
         return col().w_full().gap(3.0).child(bubble).child(caption(note));
     }
+    let markdown = || message_markdown(&m.text, k, italic, s.session.is_message_streaming(m));
     if m.actor.as_str().starts_with("voice:") {
         let speaker = s.session.actor_name(&m.actor);
         let (label, words) = if let Some(text) = m.text.strip_prefix("⏸ ") {
@@ -90,10 +91,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         } else if let Some(text) = m.text.strip_prefix("🔊 ") {
             (format!("{speaker} · audio"), text)
         } else {
-            return col()
-                .gap(5.0)
-                .child(caption(speaker))
-                .child(message_markdown(&m.text, k, italic));
+            return col().gap(5.0).child(caption(speaker)).child(markdown());
         };
         let author = row()
             .center_y()
@@ -125,5 +123,5 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         .min_w(0.0)
         .gap(5.0)
         .child(author)
-        .child(message_markdown(&m.text, k, italic))
+        .child(markdown())
 }
