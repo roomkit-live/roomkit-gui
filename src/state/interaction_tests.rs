@@ -516,3 +516,46 @@ fn downloads_appear_only_in_details_and_the_completed_card_can_be_dismissed() {
         crate::view::invoke("downloads", "dismiss batch")
     );
 }
+
+#[test]
+fn a_truncated_reply_keeps_its_reason_in_the_desktop_status() {
+    use roomkit_tui::protocol::{RunOutcome, RunStopReason};
+    let (mut state, _host) = state(Snapshot::new(
+        "room",
+        "Review",
+        Actor::new("agent", "Agent"),
+    ));
+    let room = "room".into();
+    let run = "review".into();
+    state.apply(Event::RunStarted {
+        conversation: room,
+        run,
+        answers: None,
+    });
+    state.apply(Event::RunStopReason {
+        conversation: "room".into(),
+        run: "review".into(),
+        reason: RunStopReason::TokenLimit,
+    });
+    state.apply(Event::RunFinished {
+        conversation: "room".into(),
+        run: "review".into(),
+        outcome: RunOutcome::Failed,
+    });
+    state.apply(Event::Notice {
+        conversation: "room".into(),
+        text: "Settings saved".into(),
+    });
+    let mut rt = Runtime::new(
+        state,
+        crate::view::window,
+        (1024., 740.),
+        Env::new(true, 1.),
+    );
+    rt.frame(0.);
+    assert!(rt.elements().iter().any(|e| {
+        e.text
+            .as_deref()
+            .is_some_and(|t| t.starts_with("Response token limit reached"))
+    }));
+}

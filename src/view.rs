@@ -305,7 +305,10 @@ fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
         s.session.execution_outcome().map(|outcome| match outcome {
             RunOutcome::Completed => "Execution completed",
             RunOutcome::Failed if s.session.run_exceeded_context() => "Context limit exceeded",
-            RunOutcome::Failed => "Execution failed",
+            RunOutcome::Failed => s
+                .session
+                .run_stop_reason()
+                .map_or("Execution failed", |reason| reason.label()),
             RunOutcome::Interrupted => "Execution interrupted",
             _ => "Execution finished",
         })

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>RoomKit</title>
+  <rect x="13.5" y="13.5" width="101" height="101" rx="22" fill="#0f172a" stroke="#6366f1" stroke-width="3"/>
+  <g fill="#6366f1">
+    <rect x="34" y="34" width="27" height="27" rx="6"/>
+    <rect x="67" y="34" width="27" height="27" rx="6" opacity=".8"/>
+    <rect x="34" y="67" width="27" height="27" rx="6" opacity=".8"/>
+    <rect x="67" y="67" width="27" height="27" rx="6" opacity=".55"/>
+  </g>
+</svg>
