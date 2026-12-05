@@ -4,7 +4,7 @@ use crate::{
     navigation::{EDIT, MODELS, MORE, TRASH},
     theme::*,
 };
-use rune::{El, Icon, TextStyle, icon, row, text};
+use rune::{El, Icon, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, ListRow};
 
 pub(super) fn choice_row(
@@ -43,9 +43,13 @@ pub(super) fn choice_row(
     let editor = entry.edit.as_deref().filter(|_| saved);
     let mut card = ListRow::new(label)
         .key(format!("choice-{generation}-{}", c.value))
-        .description(&c.description)
         .control_size(ControlSize::Large)
         .selected(active);
+    card = match (active, c.description.is_empty()) {
+        (true, true) => card.description("In use"),
+        (true, false) => card.description(format!("In use. {}", c.description)),
+        (false, _) => card.description(&c.description),
+    };
     if entry.role == ChoiceRole::Destructive {
         let title = label.to_owned();
         let danger = k.c.danger.fg;
@@ -65,10 +69,6 @@ pub(super) fn choice_row(
             *LIGHT
         };
         card = card.leading(icon(glyph, 18.).color(color));
-    }
-    if active {
-        card =
-            card.trailing_accessory(text("In use").font(TextStyle::new(11., 600.)).color(*LIGHT));
     }
     card = if editor.is_some() {
         card.trailing_accessory(icon(&EDIT, 15.).color(*MUTED))

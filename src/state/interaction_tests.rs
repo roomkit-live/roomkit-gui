@@ -823,7 +823,9 @@ fn agent_cards_edit_activate_and_remove_directly_at_both_widths() {
             if value == "create" {
                 ChoiceRole::Create
             } else {
-                ChoiceRole::Configured { active: false }
+                ChoiceRole::Configured {
+                    active: value == "current",
+                }
             }
         });
         s.profile_editor = Some(|_, value| (value == "profile-42").then(|| "edit-42".into()));
@@ -839,11 +841,15 @@ fn agent_cards_edit_activate_and_remove_directly_at_both_widths() {
             title: "Agents".into(),
             choices: vec![
                 Choice::new("create", "Add agent"),
+                Choice::new("current", "● Code").with_description("Default agent"),
                 Choice::new("profile-42", "Reviewer"),
             ],
         });
         let mut rt = Runtime::new(s, crate::view::window, (width, 740.), Env::new(true, 2.));
         rt.frame(0.);
+        assert!(rt.elements().iter().any(|e| e.role == "button"
+            && e.label.as_deref() == Some("Code")
+            && e.description.as_deref() == Some("In use. Default agent")));
         assert!(
             !rt.elements()
                 .iter()
