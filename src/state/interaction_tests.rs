@@ -561,7 +561,7 @@ fn a_truncated_reply_keeps_its_reason_in_the_desktop_status() {
 }
 
 #[test]
-fn draft_and_sent_message_use_the_same_compact_text() {
+fn draft_matches_agent_text_size_and_sent_messages_stay_compact() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     snap.local_actor = Some("me".into());
     snap.items
@@ -588,8 +588,10 @@ fn draft_and_sent_message_use_the_same_compact_text() {
                 .unwrap()
         };
         let draft = style("Draft message");
-        assert_eq!(draft, style("Saved message"));
-        assert_eq!((draft.size, draft.line_height), (12., 18.));
+        assert_eq!(draft.size, style("Agent response").size);
+        assert_eq!(draft.line_height, 18.);
+        let sent = style("Saved message");
+        assert_eq!((sent.size, sent.line_height), (12., 18.));
         assert_eq!(style("Agent response").size, 14.);
     }
 }

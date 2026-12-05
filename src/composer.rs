@@ -146,7 +146,8 @@ pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
         .metrics
         .text_area
         .unwrap_or_else(|| rune_kit::TextAreaMetrics::kit(k));
-    metrics.style = k.ty.text_xsmall;
+    let draft_font = k.ty.body.lh(k.ty.text_xsmall.line_height);
+    metrics.style = draft_font;
     let mut field = field;
     if let Some(words) = partial
         && s.edit.text.is_empty()
@@ -166,7 +167,7 @@ pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
     {
         area = area.child(
             text(words)
-                .font(k.ty.text_xsmall.italic())
+                .font(draft_font.italic())
                 .color(*CYAN)
                 .wrap_anywhere(),
         );
