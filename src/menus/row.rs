@@ -86,7 +86,43 @@ pub(super) fn choice_row(
         editor.unwrap_or(&c.value)
     };
     card = card.on_press(activate_entry(name, &c.value, target, generation));
-    if saved && let Some(actions) = &entry.actions {
+    let shortcuts = if saved {
+        shortcuts(entry, label, name, generation, k)
+    } else {
+        Vec::new()
+    };
+    let has_shortcuts = !shortcuts.is_empty();
+    for shortcut in shortcuts {
+        card = card.trailing(shortcut);
+    }
+    let mut card = card.build(k).min_w(0.);
+    // With shortcuts Rune supplies a separate primary button. Otherwise the whole
+    // row is the button, including standalone actions such as Delete and Cancel.
+    if !has_shortcuts {
+        card = card.role("button");
+    }
+    if editor.is_some() {
+        card = card.help(format!("Edit {label}"));
+    }
+    if saved {
+        card.fill(if active { *ACTIVE } else { *SLATE })
+            .border(1., if active { *INDIGO } else { *LINE })
+    } else {
+        card.border_sides([0., 0., 1., 0.], *LINE)
+    }
+}
+
+pub(super) fn shortcuts(
+    entry: &Entry<'_>,
+    label: &str,
+    name: &str,
+    generation: u64,
+    k: &Kit,
+) -> Vec<El> {
+    let c = entry.choice;
+    let active = entry.role == (ChoiceRole::Configured { active: true });
+    let mut controls = Vec::new();
+    if let Some(actions) = &entry.actions {
         for action in actions {
             let (glyph, label, target, disabled) = match action {
                 ProfileAction::Activate(value) => (
@@ -104,21 +140,21 @@ pub(super) fn choice_row(
                 }
                 ProfileAction::Remove(value) => (&TRASH, format!("Delete {label}"), value, false),
             };
-            card = card.trailing(
+            controls.push(
                 IconButton::new(glyph)
                     .variant(IconButtonVariant::GhostMuted)
                     .control_size(ControlSize::Small)
                     .label(&label)
                     .help(&label)
                     .on_press(activate_entry(name, &c.value, target, generation))
-                    .build(k)
                     .disabled(disabled)
+                    .build(k)
                     .key(format!("action-{generation}-{target}")),
             );
         }
-    } else if editor.is_some() {
+    } else if entry.edit.is_some() {
         let more = format!("More actions for {label}");
-        card = card.trailing(
+        controls.push(
             IconButton::new(&MORE)
                 .variant(IconButtonVariant::GhostMuted)
                 .control_size(ControlSize::Small)
@@ -129,24 +165,5 @@ pub(super) fn choice_row(
                 .key(format!("more-{generation}-{}", c.value)),
         );
     }
-    let mut card = card.build(k).min_w(0.);
-    // With shortcuts Rune supplies a separate primary button. Otherwise the whole
-    // row is the button, including standalone actions such as Delete and Cancel.
-    let shortcuts = saved
-        && entry
-            .actions
-            .as_ref()
-            .map_or(editor.is_some(), |a| !a.is_empty());
-    if !shortcuts {
-        card = card.role("button");
-    }
-    if editor.is_some() {
-        card = card.help(format!("Edit {label}"));
-    }
-    if saved {
-        card.fill(if active { *ACTIVE } else { *SLATE })
-            .border(1., if active { *INDIGO } else { *LINE })
-    } else {
-        card.border_sides([0., 0., 1., 0.], *LINE)
-    }
+    controls
 }

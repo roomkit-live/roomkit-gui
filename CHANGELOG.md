@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The agent directory groups profiles by scope, with model and connection columns on wide windows and stacked details on narrow ones.
+
 - Agent replies format Markdown as it arrives. Agent and provider lists use Rune’s native list rows with separate edit and action targets. Recipient suggestions remain clickable up to the right edge.
 
 - The left navigation can follow the window width, stay as icons or expand over the conversation on hover. Choose a mode from **Sidebar layout** at the bottom of the rail.

@@ -7,6 +7,7 @@ use crate::{
 };
 use roomkit_tui::{ChoicePicker, protocol::Choice};
 use rune::{El, Icon, col, row};
+mod agents;
 mod row;
 use row::choice_row;
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
@@ -180,7 +181,12 @@ fn menu_list(
         .filter(|e| {
             e.role != ChoiceRole::Create
                 && (e.choice.label.to_lowercase().contains(&query)
-                    || e.choice.description.to_lowercase().contains(&query))
+                    || e.choice.description.to_lowercase().contains(&query)
+                    || e.choice.agent_profile.as_ref().is_some_and(|p| {
+                        [&p.group, &p.model, &p.connection, &p.purpose]
+                            .iter()
+                            .any(|v| v.to_lowercase().contains(&query))
+                    }))
         })
         .collect();
     let mut list = col().w_full().padding(16.0).gap(6.0);
@@ -224,6 +230,15 @@ fn menu_list(
                     .child(section_label(label))
                     .child(caption("No profiles configured."));
             }
+            continue;
+        }
+        if configured && picker.command() == "agents" {
+            list = list.child(agents::catalogue(
+                rows.copied(),
+                columns > 1,
+                s.dialogs.generation,
+                k,
+            ));
             continue;
         }
         let mut grid = choice_grid(columns);

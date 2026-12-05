@@ -1,3 +1,5 @@
+mod agents;
+
 use super::State;
 use roomkit_tui::protocol::{
     Actor, Command, CommandSpec, Event, ImageUpload, InputAction, Item, Message, Permission,
