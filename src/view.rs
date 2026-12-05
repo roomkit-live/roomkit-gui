@@ -76,8 +76,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     cx.focus_ring(2.0, 2.0, *LIGHT);
     cx.caption_color(*NAVY);
     let (width, height) = cx.window_size();
-    let compact = width < 760.0;
-    let workspace_width = width - navigation::rail_width(compact);
+    let reserved = navigation::rail_width(s.rail.reserves_icons(width));
+    let workspace_width = width - reserved;
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
     let Some(snap) = s.session.snapshot() else {
@@ -89,7 +89,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                 s.session.notice()
             }));
     };
-    let show_history = s.page == Page::History && width < 760.0 && crate::history::offered(s, snap);
+    let show_history =
+        s.page == Page::History && s.rail.reserves_icons(width) && crate::history::offered(s, snap);
     let modal = s.modal()
         || s.closing
         || show_history
@@ -212,17 +213,28 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             pane.w_full().h(0.0).grow(1.0)
         };
     }
-    let shell = shell
-        .child(navigation::rail(
-            s,
-            snap,
-            compact,
-            show_details,
-            cx.titlebar_inset() > 0.0,
-            k,
-        ))
-        .child(main.child(space))
-        .on_key_preview(crate::voice::shortcut);
+    let mut layer = Vec::new();
+    let rail = navigation::rail(
+        s,
+        snap,
+        width,
+        show_details,
+        cx.titlebar_inset() > 0.0,
+        &mut layer,
+    );
+    let main = main.key("workspace").child(space);
+    let mut shell = if s.rail.overlay() {
+        shell
+            .child(rune::el().key("rail-space").w(reserved))
+            .child(main)
+            .child(rail.pin(Some(0.), Some(0.), None, Some(0.)))
+    } else {
+        shell.child(rail).child(main)
+    };
+    for el in layer {
+        shell = shell.child(el);
+    }
+    let shell = shell.on_key_preview(crate::voice::shortcut);
     if s.copied_until.is_some() {
         shell.child(
             row()

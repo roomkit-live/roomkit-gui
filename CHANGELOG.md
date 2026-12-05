@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The left navigation can follow the window width, stay as icons or expand over the conversation on hover. Choose a mode from **Sidebar layout** at the bottom of the rail.
+
 - Task rooms open from the desktop Details sidebar. The task overview keeps navigation in a fixed header and preserves its scroll position across updates. Delegated rooms offer a Back to conversation button.
 
 - Copy individual code blocks, patches and shell commands from the conversation. Hosts can expose edit, activation and removal directly on the profile card. The agent editor hides preassigned IDs, groups multiline delegation fields and can search the selected connection’s models without losing draft changes. Provider settings group connection details and credentials, and the configuration pages keep navigation and actions in view.

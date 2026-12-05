@@ -198,6 +198,7 @@ fn run_window(
         .args([])
         .init(move || {
             let mut state = State::connected(client, observer, tools);
+            state.rail = navigation::Rail::load();
             state.app_title = title;
             configure(&mut state);
             state

@@ -651,6 +651,64 @@ fn press_label(rt: &mut Runtime<State>, label: &str) {
 }
 
 #[test]
+fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_place() {
+    let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("resume", "Resume"));
+    let (mut s, _host) = state(snap);
+    s.history = Some(crate::history::History::new(Box::new(|_| {
+        std::sync::mpsc::channel().1
+    })));
+    let mut rt = Runtime::new(s, crate::view::window, (1240., 740.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    let choose = |rt: &mut Runtime<State>, option: &str| {
+        press_label(rt, "Sidebar layout");
+        for _ in 0..3 {
+            rt.frame(1. / 60.);
+        }
+        let entry = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.label.as_deref() == Some(option) && e.role == "menuitemcheckbox")
+            .unwrap();
+        let [left, top, w, h] = entry.target;
+        rt.pointer_down(left + w / 2., top + h / 2.);
+        rt.pointer_up(left + w / 2., top + h / 2.);
+        rt.frame(0.);
+    };
+    let rail_x = |rt: &Runtime<State>| rt.find("navigation-rail").unwrap().0;
+    assert!(rail_x(&rt) > 100.);
+    choose(&mut rt, "Icons only");
+    rt.pointer_move(24., 135.);
+    rt.frame(0.);
+    assert!(rail_x(&rt) < 40.);
+    press_label(&mut rt, "Conversations");
+    assert!(rt.find("history-search").is_some());
+    press_label(&mut rt, "Conversations");
+    for width in [1240., 620.] {
+        rt.set_viewport((width, 740.), 1.);
+        rt.frame(0.);
+        choose(&mut rt, "Expand on hover");
+        rt.pointer_move(550., 460.);
+        rt.frame(0.);
+        assert!(rail_x(&rt) < 40.);
+        let composer = rt.find("composer").unwrap();
+        rt.pointer_move(25., 135.);
+        rt.frame(0.);
+        assert!(rail_x(&rt) > 100.);
+        rt.pointer_move(209., 250.);
+        rt.frame(0.);
+        assert!(rail_x(&rt) > 100.);
+        assert_eq!(rt.find("composer"), Some(composer));
+        rt.pointer_move(550., 460.);
+        rt.frame(0.);
+        assert!(rail_x(&rt) < 40.);
+        choose(&mut rt, "Fit to window");
+        assert_eq!(rail_x(&rt) < 40., width < 760.);
+    }
+}
+
+#[test]
 fn block_buttons_copy_only_their_own_source() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     let source = "Run these first.\n\n```sh\nprintf 'héllo'\n  echo done\n```\n\n```rust\nfn f() {\n    run();\n}\n```\n\n```diff\n-old\n+new\n```";

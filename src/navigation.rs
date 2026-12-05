@@ -1,9 +1,11 @@
 //! The navigation rail keeps the same actions and accessible names at both widths.
+mod layout;
 use crate::{
     state::{Page, State},
     theme::*,
     view::invoke,
 };
+pub(crate) use layout::Rail;
 use roomkit_tui::protocol::{ConversationId, Snapshot};
 use rune::{El, Icon, TextEdit, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::Kit;
@@ -90,6 +92,7 @@ fn item(
         )
     };
     k.interactive(line)
+        .key(label)
         .role("button")
         .label(label)
         .help(label)
@@ -171,40 +174,59 @@ fn toggle_details(s: &mut State, showing: bool) {
 pub fn rail(
     s: &State,
     snap: &Snapshot,
-    compact: bool,
+    width: f32,
     show_details: bool,
     window_buttons: bool,
-    k: &Kit,
+    layer: &mut Vec<El>,
 ) -> El {
+    let k = &s.kit;
+    let compact = s.rail.compact(width);
     let locked = s.navigation_locked();
     let history = crate::history::offered(s, snap);
+    let hover = s.rail.overlay();
     // Move the brand within its header when the native titlebar overlays the rail.
     let logo_offset = if window_buttons && s.brand.is_some() {
         16.0
     } else {
         0.0
     };
-    let mut bar = col()
+    let outer = col()
+        .key("navigation-rail")
         .w(rail_width(compact))
         .h_full()
         .px(if compact { 8.0 } else { 12.0 })
         .pt(22.0 + logo_offset)
-        .pb(22.0)
+        .pb(8.0)
         .gap(5.0)
         .fill(*RAIL)
         .border_sides([0.0, 1.0, 0.0, 0.0], *LINE);
+    let mut bar = col()
+        .w_full()
+        .min_h(0.)
+        .grow(1.)
+        .gap(5.)
+        .key("navigation-scroll")
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        });
     if let Some(brand) = &s.brand {
         bar = bar.child(
             row()
+                .key("brand")
                 .center_y()
                 .px(if compact { 6.0 } else { 12.0 })
                 .h(40.0)
                 .child(brand.image(compact, if compact { 32.0 } else { 124.0 })),
         );
     }
-    bar = bar.child(el().h(20.0 - logo_offset));
-    if !compact {
-        bar = bar.child(caption("Workspace").px(12.0).py(4.0));
+    bar = bar.child(el().key("brand-space").h(20.0 - logo_offset));
+    if !compact && !hover {
+        bar = bar.child(
+            caption("Workspace")
+                .key("workspace-heading")
+                .px(12.0)
+                .py(4.0),
+        );
     }
     let host_item = |name: &'static str, label, glyph| {
         let room = snap.conversation.clone();
@@ -231,7 +253,7 @@ pub fn rail(
                 s.page == Page::Conversation
                     && !s.modal()
                     && !s.closing
-                    && !(compact && show_details),
+                    && !(width < 1000. && show_details),
                 k,
                 |s, tx| {
                     if !s.navigation_locked() {
@@ -245,12 +267,12 @@ pub fn rail(
             .disabled(locked),
         );
     }
-    if history && compact {
+    if history && (compact || hover) {
         bar = bar.child(
             item(
                 "Conversations",
                 &HISTORY,
-                true,
+                compact,
                 s.page == Page::History,
                 k,
                 toggle_history,
@@ -285,18 +307,29 @@ pub fn rail(
             .disabled(locked || s.session.sidebar().is_none()),
         );
     }
-    if history && !compact {
+    let inline_history = history && !compact && !(hover && s.page == Page::History);
+    if inline_history {
         bar = bar
-            .child(el().w_full().h(1.0).fill(*LINE))
-            .child(crate::history::list(s, snap, k));
+            .child(el().key("history-divider").w_full().h(1.0).fill(*LINE))
+            .child(crate::history::list(s, snap, k).key("sidebar-history"));
     }
     if offered("agents") || offered("providers") || offered("models") {
-        if compact || !history {
-            bar = bar.child(el().grow(1.0));
+        if !inline_history {
+            bar = bar.child(el().key("configuration-space").grow(1.0));
         }
-        bar = bar.child(el().w_full().h(1.0).fill(*LINE));
-        if !compact {
-            bar = bar.child(caption("Configuration").px(12.0).py(5.0));
+        bar = bar.child(
+            el().key("configuration-divider")
+                .w_full()
+                .h(1.0)
+                .fill(*LINE),
+        );
+        if !compact && !hover {
+            bar = bar.child(
+                caption("Configuration")
+                    .key("configuration-heading")
+                    .px(12.0)
+                    .py(5.0),
+            );
         }
         if offered("agents") {
             bar = bar.child(host_item("agents", "Agents", &AGENT));
@@ -308,5 +341,14 @@ pub fn rail(
             bar = bar.child(host_item("providers", "Providers", &CONNECT));
         }
     }
-    bar
+    let mut rail = outer.child(bar).child(layout::menu(s, compact, k, layer));
+    if hover {
+        rail = rail
+            .hit()
+            .on_hover_change(|s: &mut State, inside, _| s.rail.hovered = inside)
+            .on_focus_within_change(|s: &mut State, inside, tx| {
+                s.rail.keyboard_focus = inside && tx.focus_visible();
+            });
+    }
+    rail
 }
