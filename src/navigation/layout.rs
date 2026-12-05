@@ -126,6 +126,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_open_rail_intercepts_clicks_in_its_padding() {
+        use roomkit_tui::protocol::{Actor, Event, Snapshot};
+        let mut state = State::default();
+        state.apply(Event::Snapshot(Snapshot::new(
+            "room",
+            "Project",
+            Actor::new("a", "Agent"),
+        )));
+        state.rail.mode = Mode::Hover;
+        let mut rt = rune::Runtime::new(
+            state,
+            |s, _| {
+                let rail = crate::navigation::rail(
+                    s,
+                    s.session.snapshot().unwrap(),
+                    1000.,
+                    false,
+                    false,
+                    &mut vec![],
+                );
+                rune::el()
+                    .w_full()
+                    .h_full()
+                    .child(
+                        rune::el()
+                            .w_full()
+                            .h_full()
+                            .on_press(|s: &mut State| s.error = "covered workspace".into()),
+                    )
+                    .child(rail.pin(Some(0.), Some(0.), None, Some(0.)))
+            },
+            (1000., 680.),
+            rune::Env::new(true, 1.),
+        );
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.);
+        rt.pointer_move(25., 350.);
+        rt.frame(0.);
+        assert!(rt.state.rail.hovered);
+        rt.pointer_move(200., 350.);
+        rt.frame(0.);
+        assert!(rt.state.rail.hovered);
+        rt.pointer_down(200., 350.);
+        rt.pointer_up(200., 350.);
+        rt.frame(0.);
+        assert!(rt.state.error.is_empty());
+    }
+
+    #[test]
     fn sidebar_layout_survives_relaunch_and_recovers_from_an_unknown_setting() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("preferences/sidebar-layout");

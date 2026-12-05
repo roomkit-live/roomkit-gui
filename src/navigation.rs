@@ -341,10 +341,23 @@ pub fn rail(
             bar = bar.child(host_item("providers", "Providers", &CONNECT));
         }
     }
+    let outer = if hover {
+        // Cover workspace controls under the drawer's padding, keeping its own controls above it.
+        outer.child(
+            el().key("rail-background")
+                .role("none")
+                .focusable(false)
+                .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+                .preserve_focus_on_press(true)
+                .on_press_tx_any(|tx| tx.live_only())
+                .a11y_hidden(),
+        )
+    } else {
+        outer
+    };
     let mut rail = outer.child(bar).child(layout::menu(s, compact, k, layer));
     if hover {
         rail = rail
-            .hit()
             .on_hover_change(|s: &mut State, inside, _| s.rail.hovered = inside)
             .on_focus_within_change(|s: &mut State, inside, tx| {
                 s.rail.keyboard_focus = inside && tx.focus_visible();
