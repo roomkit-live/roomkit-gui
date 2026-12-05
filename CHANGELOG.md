@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The sidebar logo sits clear of the macOS window controls and aligns with the Workspace heading.
+
 - Drafts and sent messages use the same compact type size and line spacing in the desktop conversation.
 
 - The macOS Dock icon has an opaque navy background and padding around the RoomKit mark. A partial model response now shows its stop reason in the conversation status.

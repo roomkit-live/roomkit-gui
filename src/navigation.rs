@@ -152,14 +152,28 @@ fn toggle_details(s: &mut State, showing: bool) {
     s.details = Some(!visible);
 }
 
-pub fn rail(s: &State, snap: &Snapshot, compact: bool, show_details: bool, k: &Kit) -> El {
+pub fn rail(
+    s: &State,
+    snap: &Snapshot,
+    compact: bool,
+    show_details: bool,
+    window_buttons: bool,
+    k: &Kit,
+) -> El {
     let locked = s.navigation_locked();
     let history = crate::history::offered(s, snap);
+    // Move the brand within its header when the native titlebar overlays the rail.
+    let logo_offset = if window_buttons && s.brand.is_some() {
+        16.0
+    } else {
+        0.0
+    };
     let mut bar = col()
         .w(rail_width(compact))
         .h_full()
         .px(if compact { 8.0 } else { 12.0 })
-        .py(22.0)
+        .pt(22.0 + logo_offset)
+        .pb(22.0)
         .gap(5.0)
         .fill(*RAIL)
         .border_sides([0.0, 1.0, 0.0, 0.0], *LINE);
@@ -167,12 +181,12 @@ pub fn rail(s: &State, snap: &Snapshot, compact: bool, show_details: bool, k: &K
         bar = bar.child(
             row()
                 .center_y()
-                .px(if compact { 6.0 } else { 10.0 })
+                .px(if compact { 6.0 } else { 12.0 })
                 .h(40.0)
                 .child(brand.image(compact, if compact { 32.0 } else { 124.0 })),
         );
     }
-    bar = bar.child(el().h(20.0));
+    bar = bar.child(el().h(20.0 - logo_offset));
     if !compact {
         bar = bar.child(caption("Workspace").px(12.0).py(4.0));
     }

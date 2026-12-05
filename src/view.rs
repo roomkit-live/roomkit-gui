@@ -199,7 +199,14 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         };
     }
     shell
-        .child(navigation::rail(s, snap, compact, show_details, k))
+        .child(navigation::rail(
+            s,
+            snap,
+            compact,
+            show_details,
+            cx.titlebar_inset() > 0.0,
+            k,
+        ))
         .child(main.child(space))
         .on_key_preview(crate::voice::shortcut)
 }

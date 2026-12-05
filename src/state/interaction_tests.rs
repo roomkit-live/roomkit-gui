@@ -593,3 +593,44 @@ fn draft_and_sent_message_use_the_same_compact_text() {
         assert_eq!(style("Agent response").size, 14.);
     }
 }
+
+#[test]
+fn native_window_buttons_shift_only_the_sidebar_logo() {
+    let snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    let (mut s, _host) = state(snap);
+    s.brand = Some(crate::theme::Brand::load(&rune::ImageCache::new(
+        std::sync::Arc::new(|| {}),
+    )));
+    let mut rt = Runtime::new(s, crate::view::window, (1024., 740.), Env::new(true, 2.));
+    for width in [1024., 650.] {
+        rt.set_viewport((width, 740.), 2.);
+        let mut header = |inset| {
+            rt.set_titlebar_inset(inset);
+            rt.frame(0.);
+            let elements = rt.elements();
+            let logo = elements
+                .iter()
+                .find(|e| e.role == "img" && e.label.as_deref() == Some("RoomKit"))
+                .unwrap();
+            let next = elements
+                .iter()
+                .find(|e| {
+                    if width >= 760. {
+                        e.text.as_deref() == Some("Workspace")
+                    } else {
+                        e.role == "button" && e.label.as_deref() == Some("Commands")
+                    }
+                })
+                .unwrap();
+            (logo.target, next.target)
+        };
+        let (plain, nav) = header(0.);
+        let (with_controls, after) = header(70.);
+        assert_eq!(with_controls[1], plain[1] + 16.);
+        assert_eq!(nav, after);
+        assert!(with_controls[1] + with_controls[3] < after[1]);
+        if width >= 760. {
+            assert_eq!(with_controls[0], after[0] + 12.);
+        }
+    }
+}
