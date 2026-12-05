@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Providers keeps setup actions above the search field and displays bundled service logos on shortcuts and saved connections.
+
 - Agents and providers highlight the full row on hover. Provider rows show the endpoint and authentication method, with direct edit, model and removal actions. The editor shows the credential fields for the selected method.
 
 - The agent directory groups profiles by scope, with model and connection columns on wide windows and stacked details on narrow ones.

@@ -6,11 +6,13 @@ use crate::{
     theme::*,
 };
 use roomkit_tui::{ChoicePicker, protocol::Choice};
-use rune::{El, Icon, col, row};
+use rune::{Color, El, Icon, Image, SurfaceFit, col, el, row};
 mod directory;
 mod row;
 use row::choice_row;
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
+use rune_kit::{
+    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextInput, glyphs,
+};
 
 /// The host's intent for an individual menu choice. This only affects presentation.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,9 +60,30 @@ pub type ProfileActions = fn(command: &str, offered_value: &str) -> Vec<ProfileA
 
 struct Entry<'a> {
     choice: &'a Choice,
+    mark: Option<&'a Image>,
     role: ChoiceRole,
     edit: Option<String>,
     actions: Option<Vec<ProfileAction>>,
+}
+
+impl Entry<'_> {
+    fn logo(&self, size: f32) -> Option<El> {
+        let image = self.mark?;
+        let google_sign_in = self.choice.provider_brand.as_deref() == Some("google");
+        let extent = if google_sign_in { size * 0.76 } else { size };
+        let mark = el()
+            .size(extent, extent)
+            .pixels_fit(image.pixels(), SurfaceFit::Fit);
+        let mut slot = row()
+            .size(size, size)
+            .center_y()
+            .justify_center()
+            .a11y_hidden();
+        if google_sign_in {
+            slot = slot.radius(size / 2.).fill(Color::WHITE);
+        }
+        Some(slot.child(mark))
+    }
 }
 
 pub(crate) fn profile_menu(
@@ -75,6 +98,10 @@ pub(crate) fn profile_menu(
         .entries()
         .into_iter()
         .map(|choice| Entry {
+            mark: choice
+                .provider_brand
+                .as_deref()
+                .and_then(|id| s.brand.as_ref()?.provider(id)),
             actions: s
                 .profile_actions
                 .map(|actions| actions(picker.command(), &choice.value)),
@@ -113,7 +140,8 @@ pub(crate) fn profile_menu(
             generation,
         ))
         .build(k);
-    let tools = browsing.then(|| toolbar(s, picker.command(), create.map(|e| e.choice), k));
+    let tools =
+        browsing.then(|| toolbar(s, picker.command(), create.map(|e| e.choice), &choices, k));
     Some(
         settings::page(
             picker.title(),
@@ -132,7 +160,13 @@ pub(crate) fn profile_menu(
     )
 }
 
-fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
+fn toolbar(
+    s: &State,
+    command: &str,
+    create: Option<&Choice>,
+    entries: &[Entry<'_>],
+    k: &Kit,
+) -> El {
     let filter = TextInput::new(&s.dialogs.filter)
         .width(None)
         .leading_icon(k.glyph.search)
@@ -148,6 +182,48 @@ fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
         .on_edit(|s: &mut State| &mut s.dialogs.filter)
         .build(k)
         .key("choice-filter");
+    if command == "providers"
+        && let Some(create) = create
+    {
+        let mut actions = row()
+            .key("provider-options")
+            .w_full()
+            .min_w(0.)
+            .flex_wrap()
+            .gap(8.)
+            .role("group")
+            .label("Connection options")
+            .child(
+                Button::new(create.label.trim_start_matches("+ "))
+                    .variant(ButtonVariant::Contrast)
+                    .control_size(ControlSize::Large)
+                    .icon(&glyphs::PLUS)
+                    .help(&create.description)
+                    .on_press(activate(command, &create.value, s.dialogs.generation))
+                    .build(k),
+            );
+        for entry in entries
+            .iter()
+            .filter(|e| !matches!(e.role, ChoiceRole::Configured { .. } | ChoiceRole::Create))
+        {
+            let c = entry.choice;
+            let mut button = Button::new(c.label.trim_start_matches("+ "))
+                .variant(ButtonVariant::Outline)
+                .control_size(ControlSize::Large)
+                .help(&c.description)
+                .on_press(activate(command, &c.value, s.dialogs.generation));
+            if let Some(logo) = entry.logo(18.) {
+                button = button.leading(logo);
+            }
+            actions = actions.child(button.build(k).key(format!("provider-option-{}", c.value)));
+        }
+        return col()
+            .w_full()
+            .min_w(0.)
+            .gap(12.)
+            .child(actions)
+            .child(filter.w_full());
+    }
     let mut toolbar = row()
         .w_full()
         .gap(8.0)
@@ -176,10 +252,12 @@ fn menu_list(
     k: &Kit,
 ) -> El {
     let query = s.dialogs.filter.text.trim().to_lowercase();
+    let provider_catalogue = catalogue && picker.command() == "providers";
     let matches: Vec<_> = entries
         .iter()
         .filter(|e| {
             e.role != ChoiceRole::Create
+                && (!provider_catalogue || matches!(e.role, ChoiceRole::Configured { .. }))
                 && (e.choice.label.to_lowercase().contains(&query)
                     || e.choice.description.to_lowercase().contains(&query)
                     || e.choice.provider_profile.as_ref().is_some_and(|p| {
@@ -248,35 +326,6 @@ fn menu_list(
                     .catalogue(rows.copied(), columns > 1, s.dialogs.generation, k)
                     .key("saved-profiles"),
             );
-            continue;
-        }
-        if !configured && picker.command() == "providers" {
-            let mut options = row()
-                .key("provider-options")
-                .w_full()
-                .min_w(0.)
-                .flex_wrap()
-                .gap(8.);
-            for entry in rows {
-                let c = entry.choice;
-                options = options.child(
-                    Button::new(c.label.trim_start_matches("+ "))
-                        .variant(ButtonVariant::Outline)
-                        .help(&c.description)
-                        .on_press(activate(picker.command(), &c.value, s.dialogs.generation))
-                        .build(k)
-                        .description(&c.description)
-                        .key(format!("provider-option-{}", c.value)),
-                );
-            }
-            list = list
-                .child(
-                    section_label(label)
-                        .key("provider-options-heading")
-                        .pt(10.)
-                        .pb(3.),
-                )
-                .child(options);
             continue;
         }
         let mut grid = choice_grid(columns);

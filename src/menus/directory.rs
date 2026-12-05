@@ -182,6 +182,17 @@ impl Directory {
             }
             let [second, third] = p.columns;
             details.extend([second, third, p.group]);
+            if matches!(self, Self::Providers) {
+                let mark = entry
+                    .logo(20.)
+                    .unwrap_or_else(|| icon(&CONNECT, 18.).color(*MUTED));
+                body = row()
+                    .min_w(0.)
+                    .gap(10.)
+                    .center_y()
+                    .child(row().w(22.).center_y().justify_center().child(mark))
+                    .child(body.grow(1.));
+            }
             if columns {
                 body = columns_of(
                     body,
@@ -189,6 +200,7 @@ impl Directory {
                     line(third, k.ty.ui, *MUTED),
                 );
             } else {
+                body = col().w_full().min_w(0.).gap(3.).child(body);
                 let icons = match self {
                     Self::Agents => [&MODELS, &CONNECT],
                     Self::Providers => [&CONNECT, &glyphs::LOCK],

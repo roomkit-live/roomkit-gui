@@ -1,0 +1,25 @@
+The provider marks identify their respective services. RoomKit bundles them locally.
+
+OpenAI and ChatGPT — OpenAI's white Blossom, with the artboard fitted for an inline icon.
+https://cdn.openai.com/brand/openai-logos.zip (OpenAI-logos/SVGs/OAI_OpenAI-Blossom_White.svg)
+
+Google sign-in — the multicolour G from Google's sign-in branding guide.
+https://developers.google.com/static/identity/images/g-logo.png
+
+OpenCode Go — the product's provider icon, with currentColor set to white for the dark UI.
+https://github.com/anomalyco/opencode/blob/245a2bbc66e95090a65a36fe24af6c3d681dc55c/packages/ui/src/assets/icons/provider/opencode-go.svg
+
+Gemini — Google's Gemini app icon.
+https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png
+
+Anthropic — the official website icon.
+https://www.anthropic.com/images/icons/favicon-32x32.png
+
+OpenRouter — the Cloud glyph in the OpenRouter brand kit.
+https://openrouter.ai/brand/logos/transparent/glyph/svg/glyph-cloud.svg
+
+llama.cpp — the dark-theme icon from the ggml-org brand kit.
+https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf32dede/logo/svg/icon/icon-dark.svg
+
+Uzu — the Mirai mark used by the project's own documentation.
+https://github.com/trymirai/uzu/blob/18bd84fff8d96bac83b0e35242d5d0f57d2624e9/docs/favicon.png

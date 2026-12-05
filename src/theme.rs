@@ -56,11 +56,38 @@ pub fn kit() -> Kit {
 pub struct Brand {
     logo: Image,
     mark: Image,
+    providers: std::collections::BTreeMap<&'static str, Image>,
 }
 
 impl Brand {
     pub fn load(cache: &ImageCache) -> Self {
+        let marks: &[(&str, &[u8])] = &[
+            ("openai", include_bytes!("../assets/providers/openai.svg")),
+            ("google", include_bytes!("../assets/providers/google.png")),
+            ("gemini", include_bytes!("../assets/providers/gemini.png")),
+            (
+                "opencode-go",
+                include_bytes!("../assets/providers/opencode-go.svg"),
+            ),
+            (
+                "openrouter",
+                include_bytes!("../assets/providers/openrouter.svg"),
+            ),
+            (
+                "anthropic",
+                include_bytes!("../assets/providers/anthropic.png"),
+            ),
+            (
+                "llamacpp",
+                include_bytes!("../assets/providers/llamacpp.svg"),
+            ),
+            ("uzu", include_bytes!("../assets/providers/mirai.png")),
+        ];
         Self {
+            providers: marks
+                .iter()
+                .map(|&(id, bytes)| (id, cache.load_scaled(bytes, 24., 3.)))
+                .collect(),
             logo: cache.svg(
                 &include_bytes!("../assets/roomkit-logo-for-dark.svg")[..],
                 340.0,
@@ -68,6 +95,11 @@ impl Brand {
             ),
             mark: cache.svg(&include_bytes!("../assets/roomkit-mark.svg")[..], 58.0, 3.0),
         }
+    }
+
+    pub fn provider(&self, id: &str) -> Option<&Image> {
+        self.providers
+            .get(if id == "chatgpt" { "openai" } else { id })
     }
 
     pub fn image(&self, mark: bool, width: f32) -> El {

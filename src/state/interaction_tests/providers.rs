@@ -14,6 +14,9 @@ fn provider_directory() -> (State, Host) {
         snap.commands.push(CommandSpec::new(command, command));
     }
     let (mut s, host) = state(snap);
+    s.brand = Some(crate::theme::Brand::load(&rune::ImageCache::new(
+        std::sync::Arc::new(|| {}),
+    )));
     s.choice_roles = Some(|_, value, _| match value {
         "add" => ChoiceRole::Create,
         value if value.starts_with("open:") => ChoiceRole::Configured { active: false },
@@ -34,10 +37,10 @@ fn provider_directory() -> (State, Host) {
     });
     let mut choices = vec![
         Choice::new("add", "+ Add provider"),
-        Choice::new("openai", "+ Add OpenAI API"),
-        Choice::new("chatgpt", "Sign in with ChatGPT"),
-        Choice::new("opencode", "Connect OpenCode Go"),
-        Choice::new("google", "Sign in with Google"),
+        Choice::new("openai", "+ Add OpenAI API").with_provider_brand("openai"),
+        Choice::new("chatgpt", "Sign in with ChatGPT").with_provider_brand("chatgpt"),
+        Choice::new("opencode", "Connect OpenCode Go").with_provider_brand("opencode-go"),
+        Choice::new("google", "Sign in with Google").with_provider_brand("google"),
     ];
     for (id, name, kind, endpoint, authentication) in [
         (
@@ -70,6 +73,12 @@ fn provider_directory() -> (State, Host) {
         ),
     ] {
         let mut choice = Choice::new(format!("open:{id}"), name).with_description(id);
+        choice.provider_brand = match id {
+            "provider-6" => Some("uzu".into()),
+            "router" => Some("openrouter".into()),
+            "chat" => Some("chatgpt".into()),
+            _ => None,
+        };
         choice.provider_profile = Some(Box::new(ProviderProfileSummary {
             kind: kind.into(),
             endpoint: endpoint.into(),
@@ -87,6 +96,29 @@ fn provider_directory() -> (State, Host) {
 }
 
 #[test]
+fn bundled_provider_marks_decode_for_actions_and_saved_connections() {
+    let brand = crate::theme::Brand::load(&rune::ImageCache::new(std::sync::Arc::new(|| {})));
+    for id in [
+        "openai",
+        "chatgpt",
+        "google",
+        "opencode-go",
+        "gemini",
+        "openrouter",
+        "anthropic",
+        "uzu",
+        "llamacpp",
+    ] {
+        let size = brand.provider(id).unwrap().wait().unwrap();
+        assert!(
+            size.into_iter().all(|n| n > 0),
+            "empty provider mark for {id}"
+        );
+    }
+    assert!(brand.provider("custom").is_none());
+}
+
+#[test]
 fn saved_providers_align_and_filter_by_connection_details() {
     for width in [520., 1240.] {
         let (s, host) = provider_directory();
@@ -100,6 +132,21 @@ fn saved_providers_align_and_filter_by_connection_details() {
                 .unwrap()
                 .target
         };
+        let filter = nodes
+            .iter()
+            .find(|e| e.key.as_deref() == Some("choice-filter"))
+            .unwrap()
+            .target;
+        for action in [
+            "Add provider",
+            "Add OpenAI API",
+            "Sign in with ChatGPT",
+            "Connect OpenCode Go",
+            "Sign in with Google",
+        ] {
+            let [x, y, w, h] = button(action);
+            assert!(w > 0. && h > 0. && x >= 0. && x + w <= width && y + h <= filter[1]);
+        }
         let mut previous = button("ChatGPT");
         for label in ["Inference lab", "OpenRouter", "Uzu"] {
             let next = button(label);
@@ -134,6 +181,11 @@ fn saved_providers_align_and_filter_by_connection_details() {
                 .any(|e| !e.exiting && e.label.as_deref() == Some("Uzu"))
         );
         settle(&mut rt);
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| !e.exiting && e.label.as_deref() == Some("Sign in with Google"))
+        );
         press_label(&mut rt, "Models for Inference lab");
         assert_eq!(
             host.try_recv().unwrap().command,
