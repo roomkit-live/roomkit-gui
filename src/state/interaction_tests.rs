@@ -794,6 +794,53 @@ fn grouped_provider_fields_keep_credentials_masked_and_submit_extensions() {
 }
 
 #[test]
+fn the_version_opens_updates_from_the_bottom_of_scrolled_details() {
+    use roomkit_tui::protocol::{
+        SidebarAction, SidebarContent, SidebarEntry, SidebarSection, SidebarSpec,
+    };
+
+    let mut snap = Snapshot::new("room", "Project", Actor::new("a", "Agent"));
+    snap.commands.push(CommandSpec::new("update", "Updates"));
+    let (mut s, host) = state(snap);
+    s.details = Some(true);
+    let tasks = SidebarSection::new(
+        "Tasks",
+        SidebarContent::Entries {
+            entries: (0..50)
+                .map(|i| SidebarEntry::new(format!("Task {i}")))
+                .collect(),
+        },
+    );
+    let version = SidebarSection::new("v1.2.3", SidebarContent::Entries { entries: vec![] })
+        .with_action(SidebarAction::new("update", ""));
+    s.apply(Event::SidebarChanged {
+        conversation: "room".into(),
+        sidebar: Some(SidebarSpec::new("Session", vec![tasks, version])),
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (620., 680.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    let point = rt.find("application-version").unwrap();
+    assert!(
+        (630.0..680.0).contains(&point.1),
+        "version at {point:?}, scroll at {:?}",
+        rt.find("details-scroll-room")
+    );
+    let (x, y) = rt.find("details-scroll-room").unwrap();
+    rt.wheel(x, y, -10_000.);
+    for _ in 0..60 {
+        rt.frame(1. / 60.);
+    }
+    assert_eq!(rt.scroll_at_bottom("details-scroll-room"), Some(true));
+    assert_eq!(rt.find("application-version"), Some(point));
+    press_label(&mut rt, "v1.2.3");
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("update", "")
+    );
+}
+
+#[test]
 fn task_actions_survive_refresh_and_leave_compact_details_for_the_room() {
     use roomkit_tui::protocol::{
         Choice, PanelSpec, SidebarAction, SidebarContent, SidebarEntry, SidebarSection, SidebarSpec,

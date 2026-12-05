@@ -209,7 +209,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         space = if width >= 1000.0 {
             row().w_full().grow(1.0).min_h(0.0).child(space).child(pane)
         } else {
-            pane.w_full()
+            pane.w_full().h(0.0).grow(1.0)
         };
     }
     let shell = shell

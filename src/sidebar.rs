@@ -70,8 +70,29 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         )
         .child(close);
     let mut body = col().w_full().max_w(680.0).padding(12.0).gap(10.0);
+    let mut version = None;
     for section in &sidebar.sections {
-        if let Some(card) = section_view(s, snap, section, k) {
+        if let Some(action) = &section.action
+            && action.command == "update"
+            && action.arguments.is_empty()
+            && matches!(&section.content, SidebarContent::Entries { entries } if entries.is_empty())
+        {
+            let room = snap.conversation.clone();
+            let action = action.clone();
+            let button = rune_kit::Button::new(&section.title)
+                .variant(rune_kit::ButtonVariant::Ghost)
+                .control_size(rune_kit::ControlSize::Small)
+                .on_press(move |s: &mut State| invoke_offered(s, &room, &action))
+                .build(k)
+                .key("application-version")
+                .description("Open application updates")
+                .help(
+                    s.session
+                        .application_info()
+                        .unwrap_or("Open application updates"),
+                );
+            version = Some(row().w_full().justify_end().px(12.).py(4.).child(button));
+        } else if let Some(card) = section_view(s, snap, section, k) {
             body = body.child(card);
         }
     }
@@ -85,17 +106,19 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
             stick_bottom: false,
         })
         .child(body);
-    Some(
-        col()
-            .key("details")
-            .w(WIDTH)
-            .h_full()
-            .min_h(0.0)
-            .fill(*RAIL)
-            .border_sides([0.0, 0.0, 0.0, 1.0], *LINE)
-            .child(header)
-            .child(scroll),
-    )
+    let mut pane = col()
+        .key("details")
+        .w(WIDTH)
+        .h_full()
+        .min_h(0.0)
+        .fill(*RAIL)
+        .border_sides([0.0, 0.0, 0.0, 1.0], *LINE)
+        .child(header)
+        .child(scroll);
+    if let Some(version) = version {
+        pane = pane.child(version);
+    }
+    Some(pane)
 }
 
 fn section_view(s: &State, snap: &Snapshot, section: &SidebarSection, k: &Kit) -> Option<El> {
