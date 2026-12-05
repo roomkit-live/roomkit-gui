@@ -139,7 +139,7 @@ fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     let sections: &[(&str, &[&str])] = match s.dialogs.agent_tab {
         AgentTab::General => &[
             ("Identity", &["label", "id", "scope"]),
-            ("Instructions", &["instructions"]),
+            ("", &["instructions"]),
             ("Delegation", &["description", "delegate_when"]),
         ],
         _ => &[

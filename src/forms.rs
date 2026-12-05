@@ -81,7 +81,7 @@ fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool,
         let section = match field.name.as_str() {
             "label" | "id" => "Identity",
             "kind" | "url" | "timeout" | "llama_binary" => "Connection",
-            "auth" | "key" | "variable" => "Authentication",
+            "auth" | "key" | "variable" => "Credentials",
             _ => "Settings",
         };
         let element = field_view(s, field, edit, i, &field.help, k)

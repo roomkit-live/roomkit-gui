@@ -760,7 +760,7 @@ fn grouped_provider_fields_keep_credentials_masked_and_submit_extensions() {
         });
         let mut rt = Runtime::new(s, crate::view::window, (width, 840.), Env::new(true, 1.));
         rt.frame(0.);
-        for section in ["Identity", "Connection", "Authentication", "Settings"] {
+        for section in ["Identity", "Connection", "Credentials", "Settings"] {
             assert!(
                 rt.elements()
                     .iter()
