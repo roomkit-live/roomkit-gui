@@ -1,4 +1,4 @@
-use super::{ChoiceRole, Entry};
+use super::{ChoiceRole, Entry, ProfileAction};
 use crate::{
     cards::{activate, activate_entry},
     navigation::{EDIT, MODELS, MORE, TRASH},
@@ -94,6 +94,16 @@ pub(super) fn choice_row(
     } else {
         k.glyph.caret_right
     };
+    // A host can offer a configured entry as Cancel on its removal confirmation.
+    // Desktop shortcuts return to the catalogue instead of reopening the actions menu.
+    let target = if !catalogue
+        && entry.actions.is_some()
+        && matches!(entry.role, ChoiceRole::Configured { .. })
+    {
+        ""
+    } else {
+        editor.unwrap_or(&c.value)
+    };
     let primary = k
         .interactive(line.child(icon(arrow, 15.).color(*MUTED).a11y_hidden()))
         .role("button")
@@ -110,12 +120,7 @@ pub(super) fn choice_row(
         })
         .focusable(true)
         .key(format!("choice-{generation}-{}", c.value))
-        .on_press(activate_entry(
-            name,
-            &c.value,
-            editor.unwrap_or(&c.value),
-            generation,
-        ));
+        .on_press(activate_entry(name, &c.value, target, generation));
     let mut card = row().w_full().min_w(0.).center_y().radius(8.);
     card = if saved {
         card.fill(if active { *ACTIVE } else { *SLATE })
@@ -124,7 +129,38 @@ pub(super) fn choice_row(
         card.border_sides([0., 0., 1., 0.], *LINE)
     };
     card = card.child(primary);
-    if editor.is_some() {
+    if saved && let Some(actions) = &entry.actions {
+        for action in actions {
+            let (glyph, label, target, disabled) = match action {
+                ProfileAction::Activate(value) => (
+                    k.glyph.check,
+                    if active {
+                        format!("{label} is active")
+                    } else {
+                        format!("Activate {label}")
+                    },
+                    value,
+                    active,
+                ),
+                ProfileAction::Models(value) => {
+                    (&MODELS, format!("Models for {label}"), value, false)
+                }
+                ProfileAction::Remove(value) => (&TRASH, format!("Delete {label}"), value, false),
+            };
+            card = card.child(
+                IconButton::new(glyph)
+                    .variant(IconButtonVariant::GhostMuted)
+                    .control_size(ControlSize::Small)
+                    .label(&label)
+                    .help(&label)
+                    .on_press(activate_entry(name, &c.value, target, generation))
+                    .build(k)
+                    .disabled(disabled)
+                    .key(format!("action-{generation}-{target}")),
+            );
+        }
+        card = card.pr(6.);
+    } else if editor.is_some() {
         let more = format!("More actions for {label}");
         card = card.pr(6.).child(
             IconButton::new(&MORE)

@@ -18,6 +18,7 @@ fn profile(extra: Vec<FormField>) -> (State, Host) {
     ];
     let mut snapshot = Snapshot::new("room", "Workspace", Actor::new("code", "Code"));
     snapshot.commands.push(CommandSpec::new("agents", "Agents"));
+    snapshot.commands.push(CommandSpec::new("models", "Models"));
     s.apply(Event::Snapshot(snapshot));
     let mut form = FormSpec::new(
         "profile",
@@ -161,4 +162,110 @@ fn gguf_controls_are_editable_on_the_model_tab() {
     };
     assert_eq!(values.get("temperature"), Some("0.7"));
     assert_eq!(values.get("preserve_thinking"), Some("default"));
+}
+
+#[test]
+fn the_editor_submits_the_assigned_id_and_both_multiline_fields() {
+    let id = "6327bf9b-97db-4e06-b5bf-0131ff14454a";
+    let (s, host) = profile(vec![
+        FormField::new("id", "ID", FieldKind::Text)
+            .with_value(id)
+            .required(),
+        FormField::new("description", "Description", FieldKind::Multiline),
+        FormField::new("delegate_when", "When to delegate", FieldKind::Multiline),
+    ]);
+    let mut rt = Runtime::new(s, crate::view::window, (1040., 1000.), Env::new(true, 1.));
+    rt.frame(0.);
+    assert!(!rt.elements().iter().any(
+        |e| e.text.as_deref() == Some(id) || matches!(e.label.as_deref(), Some("ID" | "ID *"))
+    ));
+    let generation = rt.state.dialogs.generation;
+    for (i, label, value) in [
+        (5, "Description", "Test specialist\nBrowser tests"),
+        (
+            6,
+            "When to delegate",
+            "Review failures\nInvestigate flaky tests",
+        ),
+    ] {
+        let field = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.role == "textbox" && e.label.as_deref() == Some(label))
+            .expect("textarea");
+        let [x, y, w, h] = field.target;
+        rt.pointer_down(x + w / 2., y + h / 2.);
+        rt.pointer_up(x + w / 2., y + h / 2.);
+        rt.paste(value);
+        rt.frame(0.);
+        assert!(rt.find(&format!("field-{generation}-{i}")).is_some());
+        assert_eq!(rt.state.dialogs.edits[i].text, value);
+    }
+    save(&mut rt);
+    let Command::SubmitForm { values, .. } = host.try_recv().unwrap().command else {
+        panic!("expected form")
+    };
+    assert_eq!(values.get("id"), Some(id));
+    assert_eq!(
+        values.get("description"),
+        Some("Test specialist\nBrowser tests")
+    );
+    assert_eq!(
+        values.get("delegate_when"),
+        Some("Review failures\nInvestigate flaky tests")
+    );
+}
+
+#[test]
+fn choosing_a_model_preserves_the_draft_and_opens_the_library_after_save() {
+    let (mut s, host) = profile(vec![
+        FormField::new("provider", "Connection", FieldKind::Text).with_value("local"),
+    ]);
+    s.model_search = Some(|form| format!("profile-models {form}"));
+    s.dialogs.edits[2].replace_text("Unsaved instructions");
+    let mut rt = Runtime::new(s, crate::view::window, (1100., 960.), Env::new(true, 1.));
+    rt.frame(0.);
+    click(&mut rt, "segment1");
+    click(&mut rt, "agent-choose-model");
+    let request = host.try_recv().unwrap();
+    let Command::Search {
+        name,
+        search,
+        query,
+    } = request.command
+    else {
+        panic!("model lookup");
+    };
+    assert_eq!(name, "agents");
+    assert_eq!(query.as_ref(), "local");
+    assert_eq!(search.as_ref(), "profile-models profile");
+    for room in ["elsewhere", "room"] {
+        rt.state.apply(Event::SearchResults {
+            conversation: room.into(),
+            request: request.id,
+            search: search.to_string(),
+            choices: vec![Choice::new("new-model", "New model")],
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        assert_eq!(rt.find("agent-model-new-model").is_some(), room == "room");
+    }
+    click(&mut rt, "agent-model-new-model");
+    assert_eq!(rt.state.dialogs.edits[1].text, "new-model");
+    click(&mut rt, "agent-model-library");
+    let save = host.try_recv().unwrap();
+    let Command::SubmitForm { values, .. } = save.command else {
+        panic!("save first")
+    };
+    assert_eq!(values.get("model"), Some("new-model"));
+    assert_eq!(values.get("instructions"), Some("Unsaved instructions"));
+    assert!(host.try_recv().is_err());
+    rt.state.apply(Event::Reply {
+        request: save.id,
+        error: None,
+    });
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("models", "")
+    );
 }

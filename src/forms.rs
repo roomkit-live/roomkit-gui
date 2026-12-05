@@ -7,6 +7,7 @@ use rune::{El, TextEdit, TextStyle, col, icon, row, text};
 use rune_kit::{Kit, TextArea, TextInput};
 
 mod agent;
+pub(crate) mod models;
 pub(crate) use agent::AgentTab;
 
 pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {

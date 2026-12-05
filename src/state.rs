@@ -30,6 +30,9 @@ pub(crate) struct State {
     pub tools: crate::ToolPresentations,
     pub agent_tools: Vec<(&'static str, &'static str, &'static str)>,
     pub italic_messages: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
+    pub model_search: Option<fn(&str) -> String>,
+    pub profile_actions: Option<crate::ProfileActions>,
+    pub library_after_save: Option<(RequestId, ConversationId)>,
     pub profile_editor: Option<crate::ProfileEditor>,
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
@@ -66,6 +69,9 @@ impl Default for State {
             tools: Default::default(),
             choice_roles: None,
             profile_editor: None,
+            model_search: None,
+            profile_actions: None,
+            library_after_save: None,
             agent_tools: Vec::new(),
             italic_messages: None,
             session: Session::new(Limits::default()),
@@ -140,6 +146,7 @@ impl State {
         changed |= crate::removal::poll(self);
         changed |= self.request_choices();
         changed |= self.request_search();
+        changed |= crate::forms::models::lookup(self);
         changed |= self.advance_send_now();
         changed |= self.tick_working_clock();
         if self.copied_until.is_some_and(|end| Instant::now() >= end) {
@@ -162,6 +169,21 @@ impl State {
 
     pub fn apply(&mut self, event: Event) {
         self.sync_input();
+        crate::forms::models::event(self, &event);
+        let open_library = match &event {
+            Event::Reply { request, error }
+                if self
+                    .library_after_save
+                    .as_ref()
+                    .is_some_and(|(r, _)| r == request) =>
+            {
+                self.library_after_save
+                    .take()
+                    .filter(|_| error.is_none())
+                    .map(|(_, room)| room)
+            }
+            _ => None,
+        };
         let reply_to_editor = matches!(event, Event::Reply { .. }) && !self.edit.text.is_empty();
         crate::removal::on_event(self, &event);
         if let Event::Reply {
@@ -206,6 +228,13 @@ impl State {
             self.change_conversation(before, room.clone(), literal);
         }
         self.dialogs.after(&self.session, form);
+        if let Some(room) = open_library
+            && self.session.snapshot().is_some_and(|snap| {
+                snap.conversation == room && snap.commands.iter().any(|c| c.name == "models")
+            })
+        {
+            self.send(crate::view::invoke("models", ""));
+        }
         let current = self.session.permissions().first().map(|p| p.id.clone());
         if self.permission != current {
             self.permission = current;
@@ -235,6 +264,7 @@ impl State {
         }
         self.submitted = None;
         self.error.clear();
+        self.library_after_save = None;
         self.page = Page::Conversation;
         self.visible_items = 64;
         self.timeline_at_bottom = true;

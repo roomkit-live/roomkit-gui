@@ -138,7 +138,7 @@ fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     let mut body = col().w_full().gap(16.0);
     let sections: &[(&str, &[&str])] = match s.dialogs.agent_tab {
         AgentTab::General => &[
-            ("Identity", &["label", "id", "scope"]),
+            ("Identity", &["label", "scope"]),
             ("", &["instructions"]),
             ("Delegation", &["description", "delegate_when"]),
         ],
@@ -163,7 +163,11 @@ fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
         let mut grid = el()
             .w_full()
             .min_w(0.0)
-            .equal_columns(columns.min(names.len()))
+            .equal_columns(if names.contains(&"delegate_when") {
+                1
+            } else {
+                columns.min(names.len())
+            })
             .gap(16.0);
         let mut added = false;
         for name in names {
@@ -186,7 +190,11 @@ fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     // Hosts can extend the profile. Keep new fields editable on the General tab.
     if s.dialogs.agent_tab == AgentTab::General {
         for (index, field) in spec.fields.iter().enumerate() {
-            if AgentTab::for_field(&field.name) == AgentTab::General
+            if !(field.name == "id"
+                && s.dialogs
+                    .initial_value(index)
+                    .is_some_and(|id| !id.is_empty()))
+                && AgentTab::for_field(&field.name) == AgentTab::General
                 && !sections
                     .iter()
                     .any(|(_, names)| names.contains(&field.name.as_str()))
@@ -202,11 +210,24 @@ fn editor_field(s: &State, spec: &FormSpec, index: usize, k: &Kit) -> El {
     let field = &spec.fields[index];
     let help = if field.name == "instructions" {
         "How this agent should respond and work on the project."
+    } else if field.name == "model"
+        && s.model_search.is_some()
+        && !spec
+            .fields
+            .iter()
+            .any(|f| GGUF_FIELDS.contains(&f.name.as_str()))
+    {
+        "Choose a model from this connection or enter its exact ID."
     } else {
         &field.help
     };
-    field_view(s, field, &s.dialogs.edits[index], index, help, k)
-        .key(format!("field-{}-{index}", s.dialogs.generation))
+    let input = field_view(s, field, &s.dialogs.edits[index], index, help, k)
+        .key(format!("field-{}-{index}", s.dialogs.generation));
+    if field.name == "model" && s.model_search.is_some() {
+        super::models::field(s, spec, index, input, k)
+    } else {
+        input
+    }
 }
 
 fn tools(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {

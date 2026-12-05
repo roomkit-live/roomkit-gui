@@ -20,7 +20,7 @@ mod voice;
 mod welcome;
 
 pub use history::HistoryLoader;
-pub use menus::{ChoiceRole, ChoiceStyler, ProfileEditor};
+pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
 pub use rune::set_app_id;
@@ -75,6 +75,8 @@ pub struct Workspace {
     remove: HistoryRemoval,
     choices: Option<ChoiceStyler>,
     editor: Option<ProfileEditor>,
+    actions: Option<ProfileActions>,
+    model_search: Option<fn(&str) -> String>,
     agent_tools: Vec<(&'static str, &'static str, &'static str)>,
     italic: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
 }
@@ -87,6 +89,8 @@ impl Workspace {
             remove,
             choices: None,
             editor: None,
+            actions: None,
+            model_search: None,
             agent_tools: Vec::new(),
             italic: None,
         }
@@ -102,6 +106,18 @@ impl Workspace {
     /// The entry's original action remains available in its More actions button.
     pub fn with_profile_editor(mut self, editor: ProfileEditor) -> Self {
         self.editor = Some(editor);
+        self
+    }
+
+    /// Replace the intermediate profile action menu with individual catalogue buttons.
+    pub fn with_profile_actions(mut self, actions: ProfileActions) -> Self {
+        self.actions = Some(actions);
+        self
+    }
+
+    /// Enable model lookup within agent forms. The callback maps a form ID to its host search ID.
+    pub fn with_agent_model_search(mut self, search: fn(&str) -> String) -> Self {
+        self.model_search = Some(search);
         self
     }
 
@@ -136,6 +152,8 @@ impl Workspace {
             s.prepare_removal = Some(self.remove);
             s.choice_roles = self.choices;
             s.profile_editor = self.editor;
+            s.profile_actions = self.actions;
+            s.model_search = self.model_search;
             s.agent_tools = self.agent_tools;
             s.italic_messages = self.italic;
         })

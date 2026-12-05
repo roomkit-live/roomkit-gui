@@ -41,10 +41,25 @@ pub type ChoiceStyler = fn(command: &str, value: &str, selected_agent: &str) -> 
 /// Map an offered configured entry to its host-defined edit argument, when available.
 pub type ProfileEditor = fn(command: &str, offered_value: &str) -> Option<String>;
 
+/// Shortcut shown beside a configured profile. Values are routed to the host unchanged.
+#[derive(Clone, Debug)]
+pub enum ProfileAction {
+    /// Activate this agent for the conversation.
+    Activate(String),
+    /// Inspect the models a provider serves.
+    Models(String),
+    /// Open the host’s existing removal confirmation.
+    Remove(String),
+}
+
+/// Return the shortcuts a host supports for this catalogue entry.
+pub type ProfileActions = fn(command: &str, offered_value: &str) -> Vec<ProfileAction>;
+
 struct Entry<'a> {
     choice: &'a Choice,
     role: ChoiceRole,
     edit: Option<String>,
+    actions: Option<Vec<ProfileAction>>,
 }
 
 pub(crate) fn profile_menu(
@@ -59,6 +74,9 @@ pub(crate) fn profile_menu(
         .entries()
         .into_iter()
         .map(|choice| Entry {
+            actions: s
+                .profile_actions
+                .map(|actions| actions(picker.command(), &choice.value)),
             edit: s
                 .profile_editor
                 .and_then(|edit| edit(picker.command(), &choice.value)),

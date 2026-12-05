@@ -12,6 +12,7 @@ pub(crate) struct Dialogs {
     pub filter: TextEdit,
     /// Entry of the open selector highlighted by the keyboard.
     pub choice: usize,
+    pub models: crate::forms::models::Models,
     pub agent_tab: crate::forms::AgentTab,
     pub open_choice: Option<usize>,
     pub answers: Vec<(BTreeSet<usize>, TextEdit)>,
@@ -30,9 +31,17 @@ impl Dialogs {
         }
     }
 
+    pub fn initial_value(&self, index: usize) -> Option<&str> {
+        self.initial_values.get(index).map(String::as_str)
+    }
+
     pub fn original_if_changed(&self, index: usize) -> Option<&str> {
-        let initial = self.initial_values.get(index)?.as_str();
+        let initial = self.initial_value(index)?;
         (self.edits.get(index)?.text.trim() != initial).then_some(initial)
+    }
+
+    pub fn edited(&self) -> bool {
+        !self.edits.iter().map(|e| &e.text).eq(&self.initial_values)
     }
 
     pub fn blocks_navigation(&self, session: &Session) -> bool {
@@ -42,7 +51,7 @@ impl Dialogs {
                     self.saved_form.is_some()
                         || self.form_done
                         || !form.spec().dismiss.is_empty()
-                        || !self.edits.iter().map(|e| &e.text).eq(&self.initial_values)
+                        || self.edited()
                 }))
     }
 
@@ -125,6 +134,7 @@ impl Dialogs {
             };
             self.choice = 0;
             self.agent_tab = Default::default();
+            self.models = Default::default();
             self.open_choice = None;
         }
         if fresh && let Event::Form { form, .. } = event {

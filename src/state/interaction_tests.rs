@@ -696,7 +696,7 @@ fn a_shell_call_copies_the_command_without_the_display_prefix_or_output() {
 }
 
 #[test]
-fn configured_agent_has_independent_edit_and_more_actions_at_both_widths() {
+fn agent_cards_edit_activate_and_remove_directly_at_both_widths() {
     use crate::ChoiceRole;
     use roomkit_tui::protocol::Choice;
     let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
@@ -707,10 +707,16 @@ fn configured_agent_has_independent_edit_and_more_actions_at_both_widths() {
             if value == "create" {
                 ChoiceRole::Create
             } else {
-                ChoiceRole::Configured { active: true }
+                ChoiceRole::Configured { active: false }
             }
         });
         s.profile_editor = Some(|_, value| (value == "profile-42").then(|| "edit-42".into()));
+        s.profile_actions = Some(|_, _| {
+            vec![
+                crate::ProfileAction::Activate("activate-42".into()),
+                crate::ProfileAction::Remove("delete-42".into()),
+            ]
+        });
         s.apply(Event::Choices {
             conversation: "room".into(),
             command: "agents".into(),
@@ -722,9 +728,15 @@ fn configured_agent_has_independent_edit_and_more_actions_at_both_widths() {
         });
         let mut rt = Runtime::new(s, crate::view::window, (width, 740.), Env::new(true, 2.));
         rt.frame(0.);
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.label.as_deref() == Some("More actions for Reviewer"))
+        );
         for (label, command) in [
             ("Reviewer", "edit-42"),
-            ("More actions for Reviewer", "profile-42"),
+            ("Activate Reviewer", "activate-42"),
+            ("Delete Reviewer", "delete-42"),
         ] {
             press_label(&mut rt, label);
             assert_eq!(
