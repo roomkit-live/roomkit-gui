@@ -141,29 +141,32 @@ pub(super) fn can_send(s: &State) -> bool {
 
 pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
     let partial = crate::voice::partial(s);
-    let mut area = col().w_full().min_w(0.0);
+    let mut editor_kit = k.clone();
+    let mut metrics = k
+        .metrics
+        .text_area
+        .unwrap_or_else(|| rune_kit::TextAreaMetrics::kit(k));
+    metrics.style = k.ty.text_xsmall;
+    let mut field = field;
     if let Some(words) = partial
         && s.edit.text.is_empty()
     {
-        // A placeholder can stream without changing selection, undo, history, or what Enter sends.
-        let mut preview = k.clone();
-        let mut metrics = k
-            .metrics
-            .text_area
-            .unwrap_or_else(|| rune_kit::TextAreaMetrics::kit(k));
+        // The live placeholder keeps the draft's selection and undo history intact.
+        field = field.placeholder(words).description(words);
         metrics.style = metrics.style.italic();
-        preview.metrics.text_area = Some(metrics);
-        preview.c.text_faint = *CYAN;
-        return area.child(editor_field(
-            field.placeholder(words).description(words),
-            &preview,
-        ));
+        editor_kit.c.text_faint = *CYAN;
     }
-    area = area.child(editor_field(field, k));
-    if let Some(words) = partial {
+    editor_kit.metrics.text_area = Some(metrics);
+    let mut area = col()
+        .w_full()
+        .min_w(0.0)
+        .child(editor_field(field, &editor_kit));
+    if let Some(words) = partial
+        && !s.edit.text.is_empty()
+    {
         area = area.child(
             text(words)
-                .font(k.ty.ui.italic())
+                .font(k.ty.text_xsmall.italic())
                 .color(*CYAN)
                 .wrap_anywhere(),
         );

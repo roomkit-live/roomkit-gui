@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Drafts and sent messages use the same compact type size and line spacing in the desktop conversation.
+
 - The macOS Dock icon has an opaque navy background and padding around the RoomKit mark. A partial model response now shows its stop reason in the conversation status.
 
 - The agent editor groups GGUF sampling and thinking controls supplied by the host under **Model → Advanced GGUF settings**.

@@ -56,11 +56,8 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
     let italic = s.italic_messages.is_some_and(|style| style(m));
     if snap.local_actor.as_ref() == Some(&m.actor) {
-        let content = if italic {
-            body(&m.text).font(TextStyle::new(15.0, 400.0).italic())
-        } else {
-            body(&m.text)
-        };
+        let font = k.ty.text_xsmall;
+        let content = body(&m.text).font(if italic { font.italic() } else { font });
         let content = if m.id.as_str().starts_with("voice-input-") {
             content.color(*CYAN)
         } else {
@@ -74,7 +71,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .py(11.0)
             .fill(*SLATE)
             .radius(8.0)
-            .child(text("›").color(*LIGHT).a11y_hidden())
+            .child(text("›").font(font).color(*LIGHT).a11y_hidden())
             .child(content.wrap_anywhere().min_w(0.0).grow(1.0));
         let note = match s.session.steering(&m.id) {
             Some(roomkit_tui::Steering::Handed) => {

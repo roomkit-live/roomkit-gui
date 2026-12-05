@@ -559,3 +559,37 @@ fn a_truncated_reply_keeps_its_reason_in_the_desktop_status() {
             .is_some_and(|t| t.starts_with("Response token limit reached"))
     }));
 }
+
+#[test]
+fn draft_and_sent_message_use_the_same_compact_text() {
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    snap.local_actor = Some("me".into());
+    snap.items
+        .push(Item::Message(Message::new("mine", "me", "Saved message")));
+    snap.items.push(Item::Message(Message::new(
+        "theirs",
+        "agent",
+        "Agent response",
+    )));
+    let (mut s, _host) = state(snap);
+    s.edit.replace_text("Draft message");
+    let mut rt = Runtime::new(s, crate::view::window, (1024., 740.), Env::new(true, 2.));
+    for width in [1024., 520.] {
+        rt.set_viewport((width, 740.), 2.);
+        rt.frame(0.);
+        let elements = rt.elements();
+        let style = |text: &str| {
+            elements
+                .iter()
+                .find(|e| e.text.as_deref() == Some(text))
+                .unwrap()
+                .text_style
+                .as_ref()
+                .unwrap()
+        };
+        let draft = style("Draft message");
+        assert_eq!(draft, style("Saved message"));
+        assert_eq!((draft.size, draft.line_height), (12., 18.));
+        assert_eq!(style("Agent response").size, 14.);
+    }
+}
