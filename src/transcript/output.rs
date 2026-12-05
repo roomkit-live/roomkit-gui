@@ -5,7 +5,7 @@ use roomkit_tui::{
     protocol::ToolCall,
     render::{Line, Span, Tone},
 };
-use rune::{Color, El, Family, Span as RichSpan, TextStyle, col, rich};
+use rune::{Color, El, Family, Span as RichSpan, TextStyle, col, rich, row};
 use rune_kit::Kit;
 
 pub(super) fn body(s: &State, call: &ToolCall, expanded: bool, k: &Kit) -> Option<El> {
@@ -21,8 +21,26 @@ pub(super) fn body(s: &State, call: &ToolCall, expanded: bool, k: &Kit) -> Optio
         .flat_map(|line| content::wrap(std::slice::from_ref(line), 8192, false))
         .peekable();
     rows.peek()?;
-    let mut body = col().min_w(0.0).w_full().px(20.0);
-    for line in rows.by_ref().take(limit) {
+    let visible: Vec<_> = rows.by_ref().take(limit).collect();
+    let command = matches!(call.name.as_str(), "shell" | "process_start")
+        .then(|| call.arguments.get("command")?.as_str())
+        .flatten();
+    let copy = if let Some(command) = command {
+        crate::copy::button("Copy command", command.to_owned(), k)
+    } else {
+        let output = visible
+            .iter()
+            .map(|line| {
+                line.iter()
+                    .map(|span| span.text.as_str())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        crate::copy::button("Copy displayed output", output, k)
+    };
+    let mut body = col().min_w(0.).grow(1.);
+    for line in visible {
         let row = styled_line(line, k);
         body = body.child(if expanded {
             row.wrap_anywhere()
@@ -33,7 +51,15 @@ pub(super) fn body(s: &State, call: &ToolCall, expanded: bool, k: &Kit) -> Optio
     if expanded && rows.next().is_some() {
         body = body.child(caption("Showing the first 100 lines"));
     }
-    Some(body)
+    Some(
+        row()
+            .w_full()
+            .min_w(0.)
+            .px(20.)
+            .gap(4.)
+            .child(body)
+            .child(copy),
+    )
 }
 
 fn styled_line(line: Line, k: &Kit) -> El {

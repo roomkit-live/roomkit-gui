@@ -52,7 +52,8 @@ pub(crate) fn message_markdown(content: &str, k: &Kit, italic: bool) -> El {
     if italic {
         md = md.style(rune_kit::MarkdownStyle::from_kit(k).body_font(k.ty.body.italic()));
     }
-    md.selectable(true)
+    crate::copy::markdown(md, k)
+        .selectable(true)
         .tasks_read_only()
         .on_link_tx(|s: &mut State, url, tx| {
             let result = tx.open_url_then(url, |s: &mut State, result, _| {
@@ -104,17 +105,19 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .child(band.grow(1.0).min_w(0.0))
             .child(crate::voice::end_button(s, snap, k, false));
     }
-    let managing_agents = !s.dialogs.hidden
+    let configuring = !s.dialogs.hidden
         && !s.closing
         && s.session.permissions().is_empty()
         && s.session.question().is_none()
         && (s
             .session
             .form()
-            .is_some_and(|f| f.spec().command == "agents")
-            || s.session.picker().is_some_and(|p| p.command() == "agents"));
+            .is_some_and(|f| crate::settings::glyph(&f.spec().command).is_some())
+            || s.session
+                .picker()
+                .is_some_and(|p| crate::settings::glyph(p.command()).is_some()));
     let main = col().grow(1.0).min_w(0.0).h_full();
-    let main = if managing_agents && crate::voice::status(s).is_none() {
+    let main = if configuring && crate::voice::status(s).is_none() {
         main
     } else {
         main.child(band)
@@ -198,7 +201,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             pane.w_full()
         };
     }
-    shell
+    let shell = shell
         .child(navigation::rail(
             s,
             snap,
@@ -208,7 +211,25 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             k,
         ))
         .child(main.child(space))
-        .on_key_preview(crate::voice::shortcut)
+        .on_key_preview(crate::voice::shortcut);
+    if s.copied_until.is_some() {
+        shell.child(
+            row()
+                .pin(None, Some(12.), Some(16.), None)
+                .center_y()
+                .gap(6.)
+                .px(12.)
+                .py(6.)
+                .radius(8.)
+                .fill(*SLATE)
+                .border(1., *LINE)
+                .child(rune::icon(k.glyph.check, 14.).color(k.c.success.fg))
+                .child(caption("Copied to clipboard").color(*INK))
+                .a11y_hidden(),
+        )
+    } else {
+        shell
+    }
 }
 
 fn header(snap: &Snapshot) -> El {

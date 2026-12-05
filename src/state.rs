@@ -30,10 +30,12 @@ pub(crate) struct State {
     pub tools: crate::ToolPresentations,
     pub agent_tools: Vec<(&'static str, &'static str, &'static str)>,
     pub italic_messages: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
+    pub profile_editor: Option<crate::ProfileEditor>,
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
     pub(crate) drafts: BTreeMap<ConversationId, (String, bool)>,
     pub error: String,
+    pub copied_until: Option<Instant>,
     pub dialogs: Dialogs,
     pub closing: bool,
     pub page: Page,
@@ -63,12 +65,14 @@ impl Default for State {
             app_title: "RoomKit",
             tools: Default::default(),
             choice_roles: None,
+            profile_editor: None,
             agent_tools: Vec::new(),
             italic_messages: None,
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
             drafts: BTreeMap::new(),
             error: String::new(),
+            copied_until: None,
             dialogs: Dialogs::new(),
             closing: false,
             page: Page::Conversation,
@@ -138,6 +142,10 @@ impl State {
         changed |= self.request_search();
         changed |= self.advance_send_now();
         changed |= self.tick_working_clock();
+        if self.copied_until.is_some_and(|end| Instant::now() >= end) {
+            self.copied_until = None;
+            changed = true;
+        }
         if let Some(snap) = self.session.snapshot()
             && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
             && !self.modal()

@@ -36,6 +36,8 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     let can_close = !busy || cancel.is_some();
     let page = if agent {
         agent::editor(s, spec, actions, columns, k)
+    } else if spec.command == "providers" {
+        provider(s, spec, actions, columns, busy, k)
     } else {
         let mut fields = col().gap(12.0);
         if !spec.description.is_empty() {
@@ -71,6 +73,54 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
         }
         false
     })
+}
+
+fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool, k: &Kit) -> El {
+    let mut sections: Vec<(&str, Vec<El>)> = Vec::new();
+    for (i, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+        let section = match field.name.as_str() {
+            "label" | "id" => "Identity",
+            "kind" | "url" | "timeout" | "llama_binary" => "Connection",
+            "auth" | "key" | "variable" => "Authentication",
+            _ => "Settings",
+        };
+        let element = field_view(s, field, edit, i, &field.help, k)
+            .key(format!("field-{}-{i}", s.dialogs.generation))
+            .disabled(busy);
+        if let Some((_, fields)) = sections.iter_mut().find(|(title, _)| *title == section) {
+            fields.push(element);
+        } else {
+            sections.push((section, vec![element]));
+        }
+    }
+    let mut body = col().w_full().min_w(0.).padding(16.).gap(12.);
+    if !spec.description.is_empty() {
+        body = body.child(if spec.description_markdown {
+            markdown(&spec.description, k)
+        } else {
+            caption(&spec.description)
+        });
+    }
+    for (title, fields) in sections {
+        let mut grid = rune::el()
+            .w_full()
+            .min_w(0.)
+            .equal_columns(columns.min(2).min(fields.len()))
+            .gap(14.);
+        for field in fields {
+            grid = grid.child(field);
+        }
+        body = body.child(crate::settings::group(title, grid));
+    }
+    crate::settings::page(
+        &spec.title,
+        &crate::navigation::CONNECT,
+        actions,
+        None,
+        body,
+        format!("provider-fields-{}", s.dialogs.generation),
+        k,
+    )
 }
 
 fn field_view(

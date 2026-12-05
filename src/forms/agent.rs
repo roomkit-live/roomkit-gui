@@ -2,13 +2,14 @@
 use super::{field_edit, field_view};
 use crate::{
     cards::visible,
-    navigation::AGENT,
+    navigation::{AGENT, MODELS, TOOLS},
+    settings::group,
     state::State,
-    theme::{INK, LIGHT, LINE, RAIL, caption, tile},
+    theme::{LIGHT, LINE, caption, tile},
     view::heading,
 };
 use roomkit_tui::protocol::{FieldKind, FormSpec};
-use rune::{El, ScrollSpec, TextStyle, col, el, row, text};
+use rune::{El, ScrollSpec, col, el, row};
 use rune_kit::{Checkbox, Kit, SegmentedControl, TextInput};
 
 const GGUF_FIELDS: &[&str] = &[
@@ -82,6 +83,7 @@ pub(super) fn editor(s: &State, spec: &FormSpec, actions: El, columns: usize, k:
         );
     let tabs = SegmentedControl::new(&["General", "Model", "Tools"], Some(tab as usize))
         .label("Agent settings")
+        .icons(&[Some(&AGENT), Some(&MODELS), Some(&TOOLS)])
         .as_tabs()
         .fit()
         .on_pick(move |s: &mut State, index, _| {
@@ -132,29 +134,13 @@ pub(super) fn editor(s: &State, spec: &FormSpec, actions: El, columns: usize, k:
         .child(k.scroll_bar(scroll))
 }
 
-fn group(title: &str, content: El) -> El {
-    let surface = col()
-        .w_full()
-        .min_w(0.0)
-        .gap(14.0)
-        .padding(16.0)
-        .radius(10.0)
-        .fill(*RAIL)
-        .border(1.0, *LINE);
-    let surface = if title.is_empty() {
-        surface
-    } else {
-        surface.child(text(title).color(*INK).font(TextStyle::new(16.0, 600.0)))
-    };
-    surface.child(content)
-}
-
 fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     let mut body = col().w_full().gap(16.0);
     let sections: &[(&str, &[&str])] = match s.dialogs.agent_tab {
         AgentTab::General => &[
             ("Identity", &["label", "id", "scope"]),
-            ("", &["instructions"]),
+            ("Instructions", &["instructions"]),
+            ("Delegation", &["description", "delegate_when"]),
         ],
         _ => &[
             ("Connection", &["provider", "model"]),

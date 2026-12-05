@@ -88,15 +88,21 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         ));
     }
     let close = close_action(picker.command(), None, generation);
-    Some(
-        sheet(
+    let actions = dismiss(picker.command(), None, generation, k);
+    let page = if let Some(glyph) = crate::settings::glyph(picker.command()) {
+        crate::settings::page(
             picker.title(),
+            glyph,
+            actions,
             Some(filter),
-            list,
-            dismiss(picker.command(), None, generation, k),
+            list.padding(16.),
+            format!("settings-choices-{generation}"),
+            k,
         )
-        .on_escape(move |s, _| close(s)),
-    )
+    } else {
+        sheet(picker.title(), Some(filter), list, actions)
+    };
+    Some(page.on_escape(move |s, _| close(s)))
 }
 
 pub(crate) fn visible(s: &State, generation: u64) -> bool {
@@ -182,7 +188,16 @@ fn choice_key(s: &mut State, key: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub(crate) fn activate(name: &str, value: &str, generation: u64) -> impl Fn(&mut State) + use<> {
-    let (name, value) = (name.to_owned(), value.to_owned());
+    activate_entry(name, value, value, generation)
+}
+
+pub(crate) fn activate_entry(
+    name: &str,
+    value: &str,
+    target: &str,
+    generation: u64,
+) -> impl Fn(&mut State) + use<> {
+    let (name, value, target) = (name.to_owned(), value.to_owned(), target.to_owned());
     move |s| {
         if !visible(s, generation) {
             return;
@@ -195,7 +210,7 @@ pub(crate) fn activate(name: &str, value: &str, generation: u64) -> impl Fn(&mut
             })
         };
         if offered {
-            s.send(invoke(&name, &value));
+            s.send(invoke(&name, &target));
         }
     }
 }

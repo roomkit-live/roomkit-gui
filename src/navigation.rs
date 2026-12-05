@@ -35,9 +35,25 @@ pub(crate) static CONNECT: Icon = glyph(
     "roomkit-connect",
     r#"<path d="M9 3v5m6-5v5M6 8h12v2a6 6 0 0 1-12 0zm6 8v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );
-static MODELS: Icon = glyph(
+pub(crate) static MODELS: Icon = glyph(
     "roomkit-model-library",
     r#"<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="8" y="4" width="4" height="16" rx="1"/><path d="m14 5 4-1 4 15-4 1z"/></g>"#,
+);
+pub(crate) static TRASH: Icon = glyph(
+    "roomkit-trash",
+    r#"<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></g>"#,
+);
+pub(crate) static EDIT: Icon = glyph(
+    "roomkit-edit",
+    r#"<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5M4 20l5-1L21 7a2 2 0 0 0-4-4L5 15z"/></g>"#,
+);
+pub(crate) static MORE: Icon = glyph(
+    "roomkit-more",
+    r#"<g fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></g>"#,
+);
+pub(crate) static TOOLS: Icon = glyph(
+    "roomkit-tools",
+    r#"<path d="M14 6a5 5 0 0 0-6 6l-5 5a2 2 0 0 0 3 3l6-6a5 5 0 0 0 6-6l-3 3-3-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>"#,
 );
 pub(crate) static DETAILS: Icon = glyph(
     "roomkit-details",

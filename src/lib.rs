@@ -2,6 +2,7 @@
 
 mod cards;
 mod composer;
+mod copy;
 mod dialogs;
 mod forms;
 mod history;
@@ -9,6 +10,7 @@ mod menus;
 mod navigation;
 mod questions;
 mod removal;
+mod settings;
 mod sidebar;
 mod state;
 mod theme;
@@ -18,7 +20,7 @@ mod voice;
 mod welcome;
 
 pub use history::HistoryLoader;
-pub use menus::{ChoiceRole, ChoiceStyler};
+pub use menus::{ChoiceRole, ChoiceStyler, ProfileEditor};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
 pub use rune::set_app_id;
@@ -72,6 +74,7 @@ pub struct Workspace {
     history: HistoryLoader,
     remove: HistoryRemoval,
     choices: Option<ChoiceStyler>,
+    editor: Option<ProfileEditor>,
     agent_tools: Vec<(&'static str, &'static str, &'static str)>,
     italic: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
 }
@@ -83,6 +86,7 @@ impl Workspace {
             history,
             remove,
             choices: None,
+            editor: None,
             agent_tools: Vec::new(),
             italic: None,
         }
@@ -91,6 +95,13 @@ impl Workspace {
     /// Describe the presentation of host-defined menu actions.
     pub fn with_choice_roles(mut self, roles: ChoiceStyler) -> Self {
         self.choices = Some(roles);
+        self
+    }
+
+    /// Open a configured profile's editor directly from its catalogue entry.
+    /// The entry's original action remains available in its More actions button.
+    pub fn with_profile_editor(mut self, editor: ProfileEditor) -> Self {
+        self.editor = Some(editor);
         self
     }
 
@@ -124,6 +135,7 @@ impl Workspace {
             s.history = Some(history::History::new(self.history));
             s.prepare_removal = Some(self.remove);
             s.choice_roles = self.choices;
+            s.profile_editor = self.editor;
             s.agent_tools = self.agent_tools;
             s.italic_messages = self.italic;
         })

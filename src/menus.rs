@@ -1,13 +1,12 @@
 //! Distinct presentations for a catalogue of saved profiles and its actions.
 use crate::{
     cards::{activate, visible},
-    navigation::{AGENT, CONNECT},
+    settings,
     state::State,
     theme::*,
-    view::heading,
 };
 use roomkit_tui::{ChoicePicker, protocol::Choice};
-use rune::{El, Icon, ScrollSpec, col, row};
+use rune::{El, Icon, col, row};
 mod row;
 use row::choice_row;
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
@@ -28,6 +27,10 @@ pub enum ChoiceRole {
     Select,
     /// An available option in a selection workflow.
     Option,
+    /// Edit a saved profile.
+    Edit,
+    /// Browse the models of a connection.
+    Models,
     /// Open a removal workflow or confirm an offered removal.
     Destructive,
 }
@@ -35,9 +38,13 @@ pub enum ChoiceRole {
 /// Classify a command's opaque choice value for the currently selected agent.
 pub type ChoiceStyler = fn(command: &str, value: &str, selected_agent: &str) -> ChoiceRole;
 
+/// Map an offered configured entry to its host-defined edit argument, when available.
+pub type ProfileEditor = fn(command: &str, offered_value: &str) -> Option<String>;
+
 struct Entry<'a> {
     choice: &'a Choice,
     role: ChoiceRole,
+    edit: Option<String>,
 }
 
 pub(crate) fn profile_menu(
@@ -52,6 +59,9 @@ pub(crate) fn profile_menu(
         .entries()
         .into_iter()
         .map(|choice| Entry {
+            edit: s
+                .profile_editor
+                .and_then(|edit| edit(picker.command(), &choice.value)),
             role: classify(picker.command(), &choice.value, agent),
             choice,
         })
@@ -62,19 +72,10 @@ pub(crate) fn profile_menu(
     let create = choices
         .iter()
         .find(|entry| entry.role == ChoiceRole::Create);
-    let glyph = if picker.command() == "agents" {
-        &AGENT
-    } else {
-        &CONNECT
-    };
+    let glyph = settings::glyph(picker.command()).unwrap_or(&crate::navigation::CONNECT);
     let generation = s.dialogs.generation;
     let browsing = create.is_some() || choices.iter().all(|entry| entry.role == ChoiceRole::Option);
-    let page = picker.command() == "agents";
-    let mut top = menu_header(picker.title(), browsing, glyph, generation, k);
-    if browsing || !page {
-        top = top.child(toolbar(s, picker.command(), create.map(|e| e.choice), k));
-    }
-    let scroll = menu_list(
+    let body = menu_list(
         s,
         picker,
         &choices,
@@ -82,44 +83,41 @@ pub(crate) fn profile_menu(
         if browsing { columns } else { 1 },
         glyph,
         k,
-    )
-    .key(format!("profile-menu-{generation}"))
-    .shrink()
-    .min_h(0.0)
-    .scroll(ScrollSpec {
-        stick_bottom: false,
-    });
-    let card = col().w_full().min_h(0.0).shrink();
-    let card = if page {
-        card
-    } else {
-        card.radius(14.0).border(1.0, *LINE).fill(*RAIL)
-    };
-    let card = card.child(top);
-    let card = if browsing || page {
-        card.grow(1.0).child(k.scroll_bar(scroll.grow(1.0)))
-    } else {
-        card.max_w(680.0).child(scroll)
-    };
+    );
+    let close = IconButton::new(k.glyph.close)
+        .variant(IconButtonVariant::GhostMuted)
+        .label("Close")
+        .help("Close")
+        .on_press(crate::cards::close_action(
+            picker.command(),
+            None,
+            generation,
+        ))
+        .build(k);
+    let tools = browsing.then(|| toolbar(s, picker.command(), create.map(|e| e.choice), k));
     Some(
-        col()
-            .w_full()
-            .grow(1.0)
-            .min_h(0.0)
-            .padding(if page { 0.0 } else { 16.0 })
-            .items_center()
-            .child(card)
-            .on_escape(move |s: &mut State, _| {
-                if visible(s, generation) {
-                    s.dialogs.dismiss();
-                }
-            }),
+        settings::page(
+            picker.title(),
+            glyph,
+            close,
+            tools,
+            body,
+            format!("profile-menu-{generation}"),
+            k,
+        )
+        .on_escape(move |s: &mut State, _| {
+            if visible(s, generation) {
+                s.dialogs.dismiss();
+            }
+        }),
     )
 }
 
 fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
     let filter = TextInput::new(&s.dialogs.filter)
         .width(None)
+        .leading_icon(k.glyph.search)
+        .clear_button()
         .label("Filter choices")
         .placeholder(if create.is_some() && command == "agents" {
             "Search agents…"
@@ -139,7 +137,7 @@ fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
     if let Some(c) = create {
         toolbar = toolbar.child(
             Button::new(c.label.trim_start_matches("+ "))
-                .variant(ButtonVariant::Ghost)
+                .variant(ButtonVariant::Outline)
                 .icon(&glyphs::PLUS)
                 .help(&c.description)
                 .on_press(activate(command, &c.value, s.dialogs.generation))
@@ -147,52 +145,6 @@ fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
         );
     }
     toolbar
-}
-
-fn menu_header(
-    title: &str,
-    scoped_title: bool,
-    glyph: &'static Icon,
-    generation: u64,
-    k: &Kit,
-) -> El {
-    let (title, scope) = if scoped_title {
-        title.split_once(" · ").unwrap_or((title, ""))
-    } else {
-        (title, "")
-    };
-    let mut copy = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(heading(title).wrap_anywhere());
-    if !scope.is_empty() {
-        copy = copy.child(caption(scope));
-    }
-    let close = IconButton::new(k.glyph.close)
-        .label("Close")
-        .help("Close")
-        .variant(IconButtonVariant::GhostMuted)
-        .on_press(move |s: &mut State| {
-            if visible(s, generation) {
-                s.dialogs.dismiss();
-            }
-        })
-        .build(k);
-    col()
-        .w_full()
-        .padding(16.0)
-        .gap(9.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(10.0)
-                .child(tile(glyph))
-                .child(copy)
-                .child(close),
-        )
 }
 
 fn menu_list(

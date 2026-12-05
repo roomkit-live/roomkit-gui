@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Copy individual code blocks, patches and shell commands from the conversation. Configured agents open in the editor directly when the host supplies an edit action. Provider settings group connection details and credentials, and the configuration pages keep navigation and actions in view.
+
 - The sidebar logo sits clear of the macOS window controls and aligns with the Workspace heading.
 
 - The message editor uses the same text size as agent replies. Sent user messages use the compact text style.

@@ -1,7 +1,11 @@
 use super::{ChoiceRole, Entry};
-use crate::{cards::activate, theme::*};
-use rune::{Color, El, Icon, TextStyle, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Kit};
+use crate::{
+    cards::{activate, activate_entry},
+    navigation::{EDIT, MODELS, MORE, TRASH},
+    theme::*,
+};
+use rune::{El, Icon, TextStyle, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
 pub(super) fn choice_row(
     entry: &Entry<'_>,
@@ -40,29 +44,32 @@ pub(super) fn choice_row(
         ChoiceRole::Destructive => k.c.danger.fg,
         _ => *INK,
     };
-    let surface = if active {
-        *ACTIVE
-    } else if saved {
-        *SLATE
-    } else {
-        Color::TRANSPARENT
-    };
+    let editor = entry.edit.as_deref().filter(|_| saved);
     let mut line = row()
-        .w_full()
-        .min_w(0.0)
+        .min_w(0.)
+        .grow(1.)
         .center_y()
-        .gap(10.0)
-        .px(12.0)
-        .py(9.0)
-        .radius(8.0)
-        .fill(surface);
-    line = if saved {
-        line.border(1.0, if active { *INDIGO } else { *LINE })
-    } else {
-        line.border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
+        .gap(10.)
+        .px(12.)
+        .py(10.)
+        .radius(8.);
+    let leading = match entry.role {
+        ChoiceRole::Edit => Some(&EDIT),
+        ChoiceRole::Models => Some(&MODELS),
+        ChoiceRole::Destructive => Some(&TRASH),
+        _ if saved || catalogue => Some(glyph),
+        _ => None,
     };
-    if saved {
-        line = line.child(icon(glyph, 16.0).color(*LIGHT).a11y_hidden());
+    if let Some(glyph) = leading {
+        line = line.child(
+            icon(glyph, 18.)
+                .color(if entry.role == ChoiceRole::Destructive {
+                    ink
+                } else {
+                    *LIGHT
+                })
+                .a11y_hidden(),
+        );
     }
     let mut copy = col().min_w(0.0).grow(1.0).gap(3.0).child(
         text(label)
@@ -82,27 +89,53 @@ pub(super) fn choice_row(
                 .a11y_hidden(),
         );
     }
-    let arrow = if active {
-        k.glyph.check
+    let arrow = if editor.is_some() {
+        &EDIT
     } else {
         k.glyph.caret_right
     };
-    k.interactive(
-        line.child(
-            icon(arrow, 15.0)
-                .color(if active { *LIGHT } else { *MUTED })
-                .a11y_hidden(),
-        ),
-    )
-    .role("button")
-    .label(label)
-    .description(if active {
-        format!("In use. {}", c.description)
+    let primary = k
+        .interactive(line.child(icon(arrow, 15.).color(*MUTED).a11y_hidden()))
+        .role("button")
+        .label(label)
+        .description(if active {
+            format!("In use. {}", c.description)
+        } else {
+            c.description.clone()
+        })
+        .help(if editor.is_some() {
+            format!("Edit {label}")
+        } else {
+            c.description.clone()
+        })
+        .focusable(true)
+        .key(format!("choice-{generation}-{}", c.value))
+        .on_press(activate_entry(
+            name,
+            &c.value,
+            editor.unwrap_or(&c.value),
+            generation,
+        ));
+    let mut card = row().w_full().min_w(0.).center_y().radius(8.);
+    card = if saved {
+        card.fill(if active { *ACTIVE } else { *SLATE })
+            .border(1., if active { *INDIGO } else { *LINE })
     } else {
-        c.description.clone()
-    })
-    .help(&c.description)
-    .focusable(true)
-    .key(format!("choice-{generation}-{}", c.value))
-    .on_press(activate(name, &c.value, generation))
+        card.border_sides([0., 0., 1., 0.], *LINE)
+    };
+    card = card.child(primary);
+    if editor.is_some() {
+        let more = format!("More actions for {label}");
+        card = card.pr(6.).child(
+            IconButton::new(&MORE)
+                .variant(IconButtonVariant::GhostMuted)
+                .control_size(ControlSize::Small)
+                .label(&more)
+                .help(&more)
+                .on_press(activate(name, &c.value, generation))
+                .build(k)
+                .key(format!("more-{generation}-{}", c.value)),
+        );
+    }
+    card
 }

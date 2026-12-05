@@ -636,3 +636,147 @@ fn native_window_buttons_shift_only_the_sidebar_logo() {
         }
     }
 }
+
+fn press_label(rt: &mut Runtime<State>, label: &str) {
+    let element = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.role == "button" && e.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("Missing button {label}"));
+    let [left, top, width, height] = element.target;
+    let (x, y) = (left + width / 2., top + height / 2.);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+}
+
+#[test]
+fn block_buttons_copy_only_their_own_source() {
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    let source = "Run these first.\n\n```sh\nprintf 'héllo'\n  echo done\n```\n\n```rust\nfn f() {\n    run();\n}\n```\n\n```diff\n-old\n+new\n```";
+    snap.items
+        .push(Item::Message(Message::new("reply", "agent", source)));
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (880., 840.), Env::new(true, 2.));
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    rt.frame(0.);
+    for (label, expected) in [
+        ("Copy command", "printf 'héllo'\n  echo done"),
+        ("Copy code", "fn f() {\n    run();\n}"),
+        ("Copy patch", "-old\n+new"),
+    ] {
+        press_label(&mut rt, label);
+        let copied = clipboard.text().expect("clipboard write");
+        assert_eq!(copied.trim_end_matches('\n'), expected);
+        rt.frame(0.);
+        assert!(rt.state.copied_until.is_some());
+    }
+}
+
+#[test]
+fn a_shell_call_copies_the_command_without_the_display_prefix_or_output() {
+    use roomkit_tui::protocol::{ToolCall, ToolState};
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    let mut call = ToolCall::new("call", "shell", Default::default(), ToolState::Succeeded);
+    call.arguments["command"] = "ls -a\necho \"$PWD\"".into();
+    call.text = "Result".into();
+    snap.items.push(Item::Tool {
+        actor: "agent".into(),
+        run: "run".into(),
+        call,
+    });
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (820., 740.), Env::new(true, 1.));
+    let clipboard = rune::clipboard::memory();
+    rt.use_clipboard(&clipboard);
+    rt.frame(0.);
+    press_label(&mut rt, "Copy command");
+    assert_eq!(clipboard.text().unwrap().as_str(), "ls -a\necho \"$PWD\"");
+}
+
+#[test]
+fn configured_agent_has_independent_edit_and_more_actions_at_both_widths() {
+    use crate::ChoiceRole;
+    use roomkit_tui::protocol::Choice;
+    let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("agents", "Agents"));
+    for width in [620., 1240.] {
+        let (mut s, host) = state(snap.clone());
+        s.choice_roles = Some(|_, value, _| {
+            if value == "create" {
+                ChoiceRole::Create
+            } else {
+                ChoiceRole::Configured { active: true }
+            }
+        });
+        s.profile_editor = Some(|_, value| (value == "profile-42").then(|| "edit-42".into()));
+        s.apply(Event::Choices {
+            conversation: "room".into(),
+            command: "agents".into(),
+            title: "Agents".into(),
+            choices: vec![
+                Choice::new("create", "Add agent"),
+                Choice::new("profile-42", "Reviewer"),
+            ],
+        });
+        let mut rt = Runtime::new(s, crate::view::window, (width, 740.), Env::new(true, 2.));
+        rt.frame(0.);
+        for (label, command) in [
+            ("Reviewer", "edit-42"),
+            ("More actions for Reviewer", "profile-42"),
+        ] {
+            press_label(&mut rt, label);
+            assert_eq!(
+                host.try_recv().unwrap().command,
+                crate::view::invoke("agents", command)
+            );
+        }
+    }
+}
+
+#[test]
+fn grouped_provider_fields_keep_credentials_masked_and_submit_extensions() {
+    use roomkit_tui::protocol::{FieldKind, FormField, FormSpec};
+    let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
+    snap.commands
+        .push(CommandSpec::new("providers", "Providers"));
+    for width in [520., 1240.] {
+        let (mut s, host) = state(snap.clone());
+        let form = FormSpec::new(
+            "provider",
+            "providers",
+            "Provider connection",
+            vec![
+                FormField::new("label", "Name", FieldKind::Text).with_value("Local connection"),
+                FormField::new("key", "API key", FieldKind::Secret).with_value("fixture-secret"),
+                FormField::new("url", "API base URL", FieldKind::Text),
+                FormField::new("extra", "Custom field", FieldKind::Text).with_value("custom value"),
+            ],
+        );
+        s.apply(Event::Form {
+            conversation: "room".into(),
+            form,
+        });
+        let mut rt = Runtime::new(s, crate::view::window, (width, 840.), Env::new(true, 1.));
+        rt.frame(0.);
+        for section in ["Identity", "Connection", "Authentication", "Settings"] {
+            assert!(
+                rt.elements()
+                    .iter()
+                    .any(|e| e.text.as_deref() == Some(section))
+            );
+        }
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some("fixture-secret"))
+        );
+        press_label(&mut rt, "Save");
+        let Command::SubmitForm { values, .. } = host.try_recv().unwrap().command else {
+            panic!("expected provider form")
+        };
+        assert_eq!(values.get("key"), Some(""));
+        assert_eq!(values.get("extra"), Some("custom value"));
+    }
+}
