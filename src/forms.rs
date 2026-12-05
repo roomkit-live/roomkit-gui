@@ -77,8 +77,27 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
 }
 
 fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool, k: &Kit) -> El {
+    let selected = |name: &str| {
+        spec.fields
+            .iter()
+            .zip(&s.dialogs.edits)
+            .find(|(f, _)| f.name == name && matches!(f.kind, FieldKind::Choice { .. }))
+            .map(|(_, edit)| edit.text.as_str())
+    };
+    let authentication = selected("auth");
+    let kind = selected("kind");
     let mut sections: Vec<(&str, Vec<El>)> = Vec::new();
     for (i, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+        // Keep drafts when the user switches methods. Hosts still receive the whole form.
+        let relevant = match field.name.as_str() {
+            "key" => !matches!(authentication, Some("none" | "environment")),
+            "variable" => !matches!(authentication, Some("none" | "stored")),
+            "llama_binary" => kind.is_none_or(|kind| kind == "llamacpp"),
+            _ => true,
+        };
+        if !relevant && !field.required {
+            continue;
+        }
         let section = match field.name.as_str() {
             "label" | "id" => "Identity",
             "kind" | "url" | "timeout" | "llama_binary" => "Connection",

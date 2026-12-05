@@ -119,3 +119,79 @@ fn the_agent_directory_aligns_rows_and_keeps_search_and_actions_independent() {
         );
     }
 }
+
+#[test]
+fn hovering_a_profile_or_its_shortcuts_paints_one_continuous_row() {
+    let (s, _) = agent_directory();
+    let mut rt = Runtime::new(s, crate::view::window, (1100., 850.), Env::new(true, 1.));
+    rt.frame(0.);
+    let nodes = rt.elements();
+    let row = nodes
+        .iter()
+        .find(|e| {
+            e.key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("profile-row-") && k.ends_with("-Llama"))
+        })
+        .unwrap();
+    let key = row.key.as_deref().unwrap();
+    let [left, top, w, h] = row.target;
+    let button = |label: &str| {
+        nodes
+            .iter()
+            .find(|e| e.role == "button" && e.label.as_deref() == Some(label))
+            .unwrap()
+            .target
+    };
+    let [edit_x, edit_y, edit_w, edit_h] = button("Edit Llama");
+    let [delete_x, _, delete_w, _] = button("Delete Llama");
+    let rest = rt.capture_subtree_pixels(key).unwrap().rgba();
+    let mut previous_glyph = None;
+    for x in [
+        left + 4.,
+        edit_x + edit_w / 2.,
+        delete_x + delete_w / 2.,
+        left + w - 3.,
+    ] {
+        rt.pointer_move(x, top + h / 2.);
+        for _ in 0..24 {
+            rt.frame(1. / 60.);
+        }
+        let pixels = rt.capture_subtree_pixels(key).unwrap();
+        let stride = pixels.size().0 as usize;
+        let rgba = pixels.rgba();
+        let sample = |x: f32, y: f32| 4 * (y as usize * stride + x as usize);
+        let first = sample(3., h / 2.);
+        let hovered = &rgba[first..first + 4];
+        assert_ne!(hovered, &rest[first..first + 4], "no row highlight at {x}");
+        for local_x in [edit_x - left + 3., delete_x - left + 3., w - 3.] {
+            let i = sample(local_x, h / 2.);
+            assert_eq!(
+                &rgba[i..i + 4],
+                hovered,
+                "different background under the action at {x}"
+            );
+        }
+        // The edit glyph changes tint while its background keeps the row's colour.
+        let mut glyph = Vec::new();
+        for y in (edit_y - top) as usize..(edit_y - top + edit_h) as usize {
+            let i = sample(edit_x - left + 6., y as f32);
+            glyph.extend_from_slice(&rgba[i..i + 15 * 4]);
+        }
+        if x == edit_x + edit_w / 2. {
+            assert!(
+                previous_glyph.as_ref() != Some(&glyph),
+                "edit glyph did not brighten"
+            );
+        }
+        previous_glyph = Some(glyph);
+    }
+    rt.pointer_move(left - 4., top - 4.);
+    for _ in 0..24 {
+        rt.frame(1. / 60.);
+    }
+    assert!(
+        rt.capture_subtree_pixels(key).unwrap().rgba() == rest,
+        "row remained highlighted after exit"
+    );
+}

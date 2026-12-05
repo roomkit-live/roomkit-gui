@@ -7,7 +7,7 @@ use crate::{
 };
 use roomkit_tui::{ChoicePicker, protocol::Choice};
 use rune::{El, Icon, col, row};
-mod agents;
+mod directory;
 mod row;
 use row::choice_row;
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
@@ -140,8 +140,8 @@ fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
         .label("Filter choices")
         .placeholder(if create.is_some() && command == "agents" {
             "Search agents…"
-        } else if create.is_some() {
-            "Search profiles and actions…"
+        } else if create.is_some() && command == "providers" {
+            "Search providers…"
         } else {
             "Search choices…"
         })
@@ -182,6 +182,11 @@ fn menu_list(
             e.role != ChoiceRole::Create
                 && (e.choice.label.to_lowercase().contains(&query)
                     || e.choice.description.to_lowercase().contains(&query)
+                    || e.choice.provider_profile.as_ref().is_some_and(|p| {
+                        [&p.kind, &p.endpoint, &p.authentication]
+                            .iter()
+                            .any(|v| v.to_lowercase().contains(&query))
+                    })
                     || e.choice.agent_profile.as_ref().is_some_and(|p| {
                         [&p.group, &p.model, &p.connection, &p.purpose]
                             .iter()
@@ -232,13 +237,46 @@ fn menu_list(
             }
             continue;
         }
-        if configured && picker.command() == "agents" {
-            list = list.child(agents::catalogue(
-                rows.copied(),
-                columns > 1,
-                s.dialogs.generation,
-                k,
-            ));
+        let directory = match picker.command() {
+            "agents" => Some(directory::Directory::Agents),
+            "providers" => Some(directory::Directory::Providers),
+            _ => None,
+        };
+        if configured && let Some(directory) = directory {
+            list = list.child(
+                directory
+                    .catalogue(rows.copied(), columns > 1, s.dialogs.generation, k)
+                    .key("saved-profiles"),
+            );
+            continue;
+        }
+        if !configured && picker.command() == "providers" {
+            let mut options = row()
+                .key("provider-options")
+                .w_full()
+                .min_w(0.)
+                .flex_wrap()
+                .gap(8.);
+            for entry in rows {
+                let c = entry.choice;
+                options = options.child(
+                    Button::new(c.label.trim_start_matches("+ "))
+                        .variant(ButtonVariant::Outline)
+                        .help(&c.description)
+                        .on_press(activate(picker.command(), &c.value, s.dialogs.generation))
+                        .build(k)
+                        .description(&c.description)
+                        .key(format!("provider-option-{}", c.value)),
+                );
+            }
+            list = list
+                .child(
+                    section_label(label)
+                        .key("provider-options-heading")
+                        .pt(10.)
+                        .pb(3.),
+                )
+                .child(options);
             continue;
         }
         let mut grid = choice_grid(columns);

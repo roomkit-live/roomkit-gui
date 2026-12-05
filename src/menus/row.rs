@@ -2,9 +2,10 @@ use super::{ChoiceRole, Entry, ProfileAction};
 use crate::{
     cards::{activate, activate_entry},
     navigation::{EDIT, MODELS, MORE, TRASH},
+    state::State,
     theme::*,
 };
-use rune::{El, Icon, icon, row, text};
+use rune::{Color, El, Icon, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, ListRow};
 
 pub(super) fn choice_row(
@@ -140,30 +141,62 @@ pub(super) fn shortcuts(
                 }
                 ProfileAction::Remove(value) => (&TRASH, format!("Delete {label}"), value, false),
             };
+            let ink = if matches!(action, ProfileAction::Remove(_)) {
+                k.c.danger.fg
+            } else {
+                *INK
+            };
             controls.push(
-                IconButton::new(glyph)
-                    .variant(IconButtonVariant::GhostMuted)
-                    .control_size(ControlSize::Small)
-                    .label(&label)
-                    .help(&label)
-                    .on_press(activate_entry(name, &c.value, target, generation))
-                    .disabled(disabled)
-                    .build(k)
-                    .key(format!("action-{generation}-{target}")),
+                icon_action(
+                    glyph,
+                    &label,
+                    ink,
+                    disabled,
+                    activate_entry(name, &c.value, target, generation),
+                    k,
+                )
+                .key(format!("action-{generation}-{target}")),
             );
         }
     } else if entry.edit.is_some() {
         let more = format!("More actions for {label}");
         controls.push(
-            IconButton::new(&MORE)
-                .variant(IconButtonVariant::GhostMuted)
-                .control_size(ControlSize::Small)
-                .label(&more)
-                .help(&more)
-                .on_press(activate(name, &c.value, generation))
-                .build(k)
-                .key(format!("more-{generation}-{}", c.value)),
+            icon_action(
+                &MORE,
+                &more,
+                *INK,
+                false,
+                activate(name, &c.value, generation),
+                k,
+            )
+            .key(format!("more-{generation}-{}", c.value)),
         );
     }
     controls
+}
+
+/// The row paints the hover surface. The button brightens its glyph and keeps its keyboard focus ring.
+pub(super) fn icon_action(
+    glyph: &'static Icon,
+    label: &str,
+    hover_ink: Color,
+    disabled: bool,
+    action: impl Fn(&mut State) + 'static,
+    k: &Kit,
+) -> El {
+    let mut glyph = icon(glyph, 15.).color(*MUTED);
+    if !disabled {
+        glyph = glyph.group_color(hover_ink);
+    }
+    IconButton::from_el(glyph)
+        .variant(IconButtonVariant::GhostMuted)
+        .control_size(ControlSize::Small)
+        .label(label)
+        .help(label)
+        .disabled(disabled)
+        .on_press(action)
+        .build(k)
+        .hover_group_pointer()
+        .hover(Color::TRANSPARENT)
+        .press(Color::TRANSPARENT)
 }
