@@ -792,3 +792,109 @@ fn grouped_provider_fields_keep_credentials_masked_and_submit_extensions() {
         assert_eq!(values.get("extra"), Some("custom value"));
     }
 }
+
+#[test]
+fn task_actions_survive_refresh_and_leave_compact_details_for_the_room() {
+    use roomkit_tui::protocol::{
+        Choice, PanelSpec, SidebarAction, SidebarContent, SidebarEntry, SidebarSection, SidebarSpec,
+    };
+    for width in [620., 1240.] {
+        let mut snap = Snapshot::new("root", "Project", Actor::new("agent", "Agent"));
+        snap.commands.push(CommandSpec::new("tasks", "Tasks"));
+        snap.commands.push(CommandSpec::new("back", "Back"));
+        let (mut s, host) = state(snap.clone());
+        s.task_rooms = true;
+        s.details = Some(true);
+        let sidebar = |room: &str, entry: SidebarEntry| Event::SidebarChanged {
+            conversation: room.into(),
+            sidebar: Some(SidebarSpec::new(
+                "Session",
+                vec![SidebarSection::new(
+                    "Tasks",
+                    SidebarContent::Entries {
+                        entries: vec![entry],
+                    },
+                )],
+            )),
+        };
+        let entry = |seconds| {
+            SidebarEntry::new("Review the diff")
+                .with_action(SidebarAction::new("tasks", "task-a"))
+                .with_detail(format!("running {seconds} s · mac-worker"))
+        };
+        s.apply(sidebar("root", entry(8)));
+        let mut rt = Runtime::new(s, crate::view::window, (width, 680.), Env::new(true, 1.));
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.);
+        let (x, y) = rt.find("task-room-task-a").unwrap();
+        rt.pointer_down(x, y);
+        rt.state.apply(sidebar("root", entry(12)));
+        rt.invalidate();
+        rt.frame(0.);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+        assert_eq!(
+            host.try_recv().unwrap().command,
+            crate::view::invoke("tasks", "task-a")
+        );
+        assert_eq!(rt.state.details, None);
+        snap.conversation = "worker".into();
+        rt.state.apply(Event::Snapshot(snap));
+        rt.state.apply(sidebar(
+            "worker",
+            SidebarEntry::new("Back to conversation").with_action(SidebarAction::new("back", "")),
+        ));
+        rt.invalidate();
+        rt.frame(0.);
+        press_label(&mut rt, "Back to conversation");
+        assert_eq!(
+            host.try_recv().unwrap().command,
+            crate::view::invoke("back", "")
+        );
+        let panel = |stamp| {
+            PanelSpec::new(
+                "overview",
+                "tasks",
+                "Tasks · this conversation",
+                "40 active · 0 finished",
+            )
+            .with_actions(
+                (0..40)
+                    .map(|n| {
+                        Choice::new(format!("overview:open:{n}"), format!("Task {n}"))
+                            .with_description(format!("running {stamp} s · worker"))
+                    })
+                    .collect(),
+            )
+            .with_dismiss("overview:dismiss")
+        };
+        rt.state.apply(Event::Panel {
+            conversation: "worker".into(),
+            panel: panel(9),
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        let (left, top) = rt.find("tasks-overview").unwrap();
+        rt.wheel(left, top, -10_000.);
+        for _ in 0..60 {
+            rt.frame(1. / 60.);
+        }
+        let last = "task-action-overview:open:39";
+        let point = rt.find(last).unwrap();
+        assert_eq!(rt.scroll_at_bottom("tasks-overview"), Some(true));
+        rt.pointer_down(point.0, point.1);
+        rt.state.apply(Event::PanelUpdated {
+            conversation: "worker".into(),
+            panel: panel(10),
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        assert_eq!(rt.find(last), Some(point));
+        rt.pointer_up(point.0, point.1);
+        rt.frame(0.);
+        assert_eq!(
+            host.try_recv().unwrap().command,
+            crate::view::invoke("tasks", "overview:open:39")
+        );
+    }
+}

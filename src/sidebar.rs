@@ -14,6 +14,35 @@ use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 pub(crate) const WIDTH: f32 = 312.0;
 
+/// The host offers this action only in a delegated room.
+pub(crate) fn back_button(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
+    let action = s
+        .session
+        .sidebar()?
+        .spec()
+        .sections
+        .iter()
+        .find_map(|section| {
+            let SidebarContent::Entries { entries } = &section.content else {
+                return None;
+            };
+            entries
+                .iter()
+                .filter_map(|e| e.action.as_ref())
+                .find(|a| a.command == "back" && a.arguments.is_empty())
+        })?
+        .clone();
+    let room = snap.conversation.clone();
+    Some(
+        rune_kit::Button::new("Back to conversation")
+            .variant(rune_kit::ButtonVariant::Ghost)
+            .control_size(rune_kit::ControlSize::Small)
+            .on_press(move |s: &mut State| invoke_offered(s, &room, &action))
+            .build(k)
+            .key("back-to-conversation"),
+    )
+}
+
 pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
     let sidebar = s.session.sidebar()?.spec();
     let close = IconButton::new(k.glyph.close)
@@ -122,7 +151,15 @@ fn section_view(s: &State, snap: &Snapshot, section: &SidebarSection, k: &Kit) -
         }
         SidebarContent::Entries { entries } => {
             for entry in entries {
-                card = card.child(entry_view(entry, snap, k));
+                if s.task_rooms
+                    && entry
+                        .action
+                        .as_ref()
+                        .is_some_and(|a| a.command == "back" && a.arguments.is_empty())
+                {
+                    continue;
+                }
+                card = card.child(entry_view(entry, snap, s.task_rooms, k));
             }
         }
         _ => return None,
@@ -170,7 +207,7 @@ fn metric(label: &str, value: &str, ink: Color) -> El {
         )
 }
 
-fn entry_view(e: &SidebarEntry, snap: &Snapshot, k: &Kit) -> El {
+fn entry_view(e: &SidebarEntry, snap: &Snapshot, task_rooms: bool, k: &Kit) -> El {
     let ink = match e.tone {
         SidebarTone::Muted => *MUTED,
         SidebarTone::Accent => *LIGHT,
@@ -188,14 +225,28 @@ fn entry_view(e: &SidebarEntry, snap: &Snapshot, k: &Kit) -> El {
     if !e.detail.is_empty() {
         copy = copy.child(caption(&e.detail).wrap_anywhere());
     }
-    action_row(
-        row().w_full().gap(6.0).center_y().child(copy),
+    let mut line = row().w_full().gap(6.0).center_y();
+    let task = e
+        .action
+        .as_ref()
+        .filter(|a| task_rooms && a.command == "tasks" && !a.arguments.is_empty());
+    if task.is_some() {
+        line = line.child(icon(&AGENT, 15.).color(ink).a11y_hidden());
+    }
+    let line = action_row(
+        line.child(copy),
         &e.label,
         &e.detail,
         e.action.as_ref(),
         snap,
         k,
-    )
+    );
+    match task {
+        Some(action) => line
+            .key(format!("task-room-{}", action.arguments))
+            .help("Open task conversation"),
+        None => line,
+    }
 }
 
 fn action_row(
@@ -219,7 +270,11 @@ fn action_row(
     .label(label)
     .description(description)
     .focusable(true)
-    .on_press(move |s: &mut State| invoke_offered(s, &room, &action))
+    .on_press(move |s: &mut State| {
+        if s.details != Some(false) {
+            invoke_offered(s, &room, &action);
+        }
+    })
 }
 
 fn invoke_offered(
@@ -228,7 +283,6 @@ fn invoke_offered(
     action: &SidebarAction,
 ) {
     if s.modal()
-        || s.details == Some(false)
         || s.closing
         || !s
             .session
@@ -241,7 +295,12 @@ fn invoke_offered(
         sec.action.as_ref() == Some(action) || matches!(&sec.content,
             SidebarContent::Entries { entries } if entries.iter().any(|e| e.action.as_ref() == Some(action)))
     }));
-    if offered {
-        s.send(invoke(&action.command, &action.arguments));
+    if offered
+        && s.send(invoke(&action.command, &action.arguments)).is_some()
+        && s.task_rooms
+        && matches!(action.command.as_str(), "tasks" | "back")
+    {
+        // On narrow windows Details fills the workspace. Reveal the room on navigation.
+        s.details = None;
     }
 }

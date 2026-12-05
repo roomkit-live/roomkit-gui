@@ -22,6 +22,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     let generation = s.dialogs.generation;
     if let Some(panel) = s.session.panel() {
         let spec = panel.spec();
+        if s.task_rooms && spec.command == "tasks" {
+            return Some(task_list(spec, generation, k));
+        }
         let mut card = col().gap(6.0).child(body(&spec.body));
         for choice in &spec.actions {
             card = card.child(choice_button(choice, &spec.command, generation, false, k));
@@ -103,6 +106,33 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         sheet(picker.title(), Some(filter), list, actions)
     };
     Some(page.on_escape(move |s, _| close(s)))
+}
+
+fn task_list(spec: &roomkit_tui::protocol::PanelSpec, generation: u64, k: &Kit) -> El {
+    let mut rooms = col().w_full().padding(16.).gap(7.);
+    for choice in &spec.actions {
+        let open = activate(&spec.command, &choice.value, generation);
+        rooms = rooms.child(
+            crate::theme::list_row(&choice.label, &choice.description, false, k, move |s, _| {
+                if visible(s, generation) {
+                    open(s);
+                    s.details = None;
+                }
+            })
+            .key(format!("task-action-{}", choice.value)),
+        );
+    }
+    let close = close_action(&spec.command, Some(&spec.dismiss), generation);
+    crate::settings::page(
+        &spec.title,
+        &crate::navigation::AGENT,
+        dismiss(&spec.command, Some(&spec.dismiss), generation, k),
+        Some(caption(&spec.body).wrap_anywhere()),
+        rooms,
+        format!("tasks-{}", spec.id),
+        k,
+    )
+    .on_escape(move |s, _| close(s))
 }
 
 pub(crate) fn visible(s: &State, generation: u64) -> bool {

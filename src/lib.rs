@@ -77,6 +77,7 @@ pub struct Workspace {
     editor: Option<ProfileEditor>,
     actions: Option<ProfileActions>,
     model_search: Option<fn(&str) -> String>,
+    task_rooms: bool,
     agent_tools: Vec<(&'static str, &'static str, &'static str)>,
     italic: Option<fn(&roomkit_tui::protocol::Message) -> bool>,
 }
@@ -91,6 +92,7 @@ impl Workspace {
             editor: None,
             actions: None,
             model_search: None,
+            task_rooms: false,
             agent_tools: Vec::new(),
             italic: None,
         }
@@ -99,6 +101,12 @@ impl Workspace {
     /// Describe the presentation of host-defined menu actions.
     pub fn with_choice_roles(mut self, roles: ChoiceStyler) -> Self {
         self.choices = Some(roles);
+        self
+    }
+
+    /// Present the host's `tasks` panel as a live room list and its sidebar `back` action in the header.
+    pub fn with_task_rooms(mut self) -> Self {
+        self.task_rooms = true;
         self
     }
 
@@ -154,6 +162,7 @@ impl Workspace {
             s.profile_editor = self.editor;
             s.profile_actions = self.actions;
             s.model_search = self.model_search;
+            s.task_rooms = self.task_rooms;
             s.agent_tools = self.agent_tools;
             s.italic_messages = self.italic;
         })

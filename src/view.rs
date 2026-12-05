@@ -98,6 +98,17 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         .details
         .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
     let mut band = header(snap);
+    if s.task_rooms
+        && !modal
+        && let Some(back) = crate::sidebar::back_button(s, snap, k)
+    {
+        band = row()
+            .w_full()
+            .center_y()
+            .pr(14.)
+            .child(band.min_w(0.).grow(1.))
+            .child(back);
+    }
     if (modal || (show_details && width < 1000.0)) && crate::voice::status(s).is_some() {
         band = row()
             .w_full()
