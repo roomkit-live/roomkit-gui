@@ -89,7 +89,11 @@ fn item(
         .center_y()
         .gap(10.0)
         .radius(8.0)
-        .child(icon(glyph, 19.0).color(ink).a11y_hidden());
+        .child(
+            icon(glyph, if compact { 24.0 } else { 19.0 })
+                .color(ink)
+                .a11y_hidden(),
+        );
     if active {
         line = line.fill(*ACTIVE);
     }
