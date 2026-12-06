@@ -5,11 +5,10 @@ use crate::{
     navigation::{AGENT, MODELS, TOOLS},
     settings::group,
     state::State,
-    theme::{LIGHT, LINE, caption, no_matches, tile},
-    view::heading,
+    theme::{LIGHT, caption, no_matches},
 };
 use roomkit_tui::protocol::{FieldKind, FormSpec};
-use rune::{El, ScrollSpec, col, el, row};
+use rune::{El, col, el, row};
 use rune_kit::{Checkbox, Kit, SegmentedControl, TextInput};
 
 const GGUF_FIELDS: &[&str] = &[
@@ -68,19 +67,6 @@ pub(super) fn editor(s: &State, spec: &FormSpec, actions: El, columns: usize, k:
         .map(|edit| edit.text.trim())
         .filter(|name| !name.is_empty())
         .unwrap_or("Untitled agent");
-    let title = row()
-        .min_w(0.0)
-        .grow(1.0)
-        .center_y()
-        .gap(12.0)
-        .child(tile(&AGENT))
-        .child(
-            col()
-                .min_w(0.0)
-                .gap(2.0)
-                .child(caption("Agent profile"))
-                .child(heading(name).wrap_anywhere().max_lines(2)),
-        );
     let tabs = SegmentedControl::new(&["General", "Model", "Tools"], Some(tab as usize))
         .label("Agent settings")
         .icons(&[Some(&AGENT), Some(&MODELS), Some(&TOOLS)])
@@ -96,42 +82,22 @@ pub(super) fn editor(s: &State, spec: &FormSpec, actions: El, columns: usize, k:
         })
         .build(k);
     let inset = if columns > 1 { 28.0 } else { 16.0 };
-    let header = col()
-        .w_full()
-        .px(inset)
-        .py(16.0)
-        .gap(14.0)
-        .border_sides([0.0, 0.0, 1.0, 0.0], *LINE)
-        .child(
-            row()
-                .w_full()
-                .gap(12.0)
-                .center_y()
-                .flex_wrap()
-                .child(title)
-                .child(actions),
-        )
-        .child(tabs);
     let content = match tab {
         AgentTab::Tools => tools(s, spec, columns, k),
         _ => settings(s, spec, columns.min(2), k),
     };
-    let scroll = col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .key(format!("agent-section-{generation}-{tab:?}"))
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(content.px(inset).py(18.0).disabled(busy));
-    col()
-        .w_full()
-        .grow(1.0)
-        .min_w(0.0)
-        .min_h(0.0)
-        .child(header)
-        .child(k.scroll_bar(scroll))
+    crate::settings::page(
+        crate::settings::Header {
+            title: name,
+            subtitle: "Agent profile",
+            glyph: &AGENT,
+        },
+        actions,
+        Some(tabs),
+        content.px(inset).py(18.0).disabled(busy),
+        format!("agent-section-{generation}-{tab:?}"),
+        k,
+    )
 }
 
 fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {

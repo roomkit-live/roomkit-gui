@@ -1166,3 +1166,61 @@ fn task_actions_survive_refresh_and_leave_compact_details_for_the_room() {
         );
     }
 }
+
+#[test]
+fn activity_waits_for_observed_output_and_tool_execution() {
+    use roomkit_tui::protocol::{ToolCall, ToolState};
+
+    let (mut s, _host) = state(Snapshot::new(
+        "room",
+        "Review",
+        Actor::new("agent", "Agent"),
+    ));
+    s.apply(Event::RunStarted {
+        conversation: "room".into(),
+        run: "turn".into(),
+        answers: None,
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (1024., 740.), Env::new(true, 1.));
+    let check = |rt: &mut Runtime<State>, expected: &str| {
+        rt.invalidate();
+        rt.frame(0.);
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref().is_some_and(|s| s.starts_with(expected))),
+            "{expected}"
+        );
+    };
+    check(&mut rt, "Waiting for agent output…");
+    rt.state.apply(Event::ThinkingDelta {
+        conversation: "room".into(),
+        actor: "agent".into(),
+        run: "turn".into(),
+        text: "Checking".into(),
+    });
+    check(&mut rt, "Receiving reasoning…");
+    for (state, label) in [
+        (ToolState::Pending, "Waiting to run read"),
+        (ToolState::Running, "Running read"),
+        (ToolState::Succeeded, "Waiting for agent output…"),
+    ] {
+        rt.state.apply(Event::Item {
+            conversation: "room".into(),
+            item: Item::Tool {
+                actor: "agent".into(),
+                run: "turn".into(),
+                call: ToolCall::new("first", "read", Default::default(), state),
+            },
+        });
+        check(&mut rt, label);
+    }
+    rt.state.apply(Event::TextDelta {
+        conversation: "room".into(),
+        actor: "agent".into(),
+        run: "turn".into(),
+        message: "draft".into(),
+        text: "Done".into(),
+    });
+    check(&mut rt, "Receiving a response…");
+}

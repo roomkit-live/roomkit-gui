@@ -6,7 +6,7 @@ use crate::{
     view::heading,
 };
 use rune::{El, Icon, ScrollSpec, TextStyle, col, row, text};
-use rune_kit::Kit;
+use rune_kit::{IconButton, IconButtonVariant, Kit};
 
 pub(crate) fn glyph(command: &str) -> Option<&'static Icon> {
     match command {
@@ -21,23 +21,57 @@ pub(crate) fn glyph(command: &str) -> Option<&'static Icon> {
     }
 }
 
+pub(crate) fn close_button(k: &Kit) -> IconButton {
+    IconButton::new(k.glyph.close)
+        .variant(IconButtonVariant::GhostMuted)
+        .label("Close")
+        .help("Close")
+}
+
+pub(crate) fn close(command: &str, arg: Option<&str>, generation: u64, k: &Kit) -> El {
+    close_button(k)
+        .on_press(crate::cards::close_action(command, arg, generation))
+        .build(k)
+}
+
+pub(crate) struct Header<'a> {
+    pub title: &'a str,
+    pub subtitle: &'a str,
+    pub glyph: &'static Icon,
+}
+
+impl<'a> Header<'a> {
+    /// Settings commands may supply a scope or description after the title.
+    pub(crate) fn from_title(title: &'a str, glyph: &'static Icon) -> Self {
+        let (title, subtitle) = title.split_once(" · ").unwrap_or((title, ""));
+        Self {
+            title,
+            subtitle,
+            glyph,
+        }
+    }
+}
+
 pub(crate) fn page(
-    title: &str,
-    glyph: &'static Icon,
+    identity: Header<'_>,
     actions: El,
     toolbar: Option<El>,
     content: El,
     key: String,
     k: &Kit,
 ) -> El {
-    let (title, scope) = title.split_once(" · ").unwrap_or((title, ""));
+    let Header {
+        title,
+        subtitle,
+        glyph,
+    } = identity;
     let mut name = col()
         .min_w(0.)
         .grow(1.)
         .gap(2.)
-        .child(heading(title).max_lines(2));
-    if !scope.is_empty() {
-        name = name.child(caption(scope).wrap_anywhere());
+        .child(heading(title).role("heading").wrap_anywhere().max_lines(2));
+    if !subtitle.is_empty() {
+        name = name.child(caption(subtitle).wrap_anywhere());
     }
     let mut header = col()
         .w_full()
@@ -50,9 +84,9 @@ pub(crate) fn page(
                 .w_full()
                 .center_y()
                 .gap(10.)
-                .child(tile(glyph))
+                .child(tile(glyph).shrink_by(0.))
                 .child(name)
-                .child(actions),
+                .child(actions.shrink_by(0.)),
         );
     if let Some(toolbar) = toolbar {
         header = header.child(toolbar);

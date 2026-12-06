@@ -15,6 +15,11 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     let busy = s.dialogs.saved_form.is_some() || s.dialogs.form_done;
     let agent = agent::is_profile(s, spec);
     let cancel = (!spec.dismiss.is_empty()).then_some(spec.dismiss.as_str());
+    let dismiss = if crate::settings::glyph(&spec.command).is_some() {
+        crate::settings::close(&spec.command, cancel, generation, k)
+    } else {
+        dismiss(&spec.command, cancel, generation, k)
+    };
     let actions = row()
         .center_y()
         .gap(8.0)
@@ -32,15 +37,15 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
             .build(k)
             .disabled(busy),
         )
-        .child(dismiss(&spec.command, cancel, generation, k).disabled(busy && cancel.is_none()));
+        .child(dismiss.disabled(busy && cancel.is_none()));
     let close = crate::cards::close_action(&spec.command, cancel, generation);
     let can_close = !busy || cancel.is_some();
     let page = if agent {
         agent::editor(s, spec, actions, columns, k)
-    } else if matches!(spec.command.as_str(), "voice" | "mcp") {
-        settings_form(s, spec, actions, busy, k)
     } else if spec.command == "providers" {
         provider(s, spec, actions, columns, busy, k)
+    } else if let Some(glyph) = crate::settings::glyph(&spec.command) {
+        settings_form(s, spec, glyph, actions, busy, k)
     } else {
         let mut fields = col().gap(12.0);
         if !spec.description.is_empty() {
@@ -78,7 +83,14 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     })
 }
 
-fn settings_form(s: &State, spec: &FormSpec, actions: El, busy: bool, k: &Kit) -> El {
+fn settings_form(
+    s: &State,
+    spec: &FormSpec,
+    glyph: &'static rune::Icon,
+    actions: El,
+    busy: bool,
+    k: &Kit,
+) -> El {
     let mut groups: Vec<(&str, Vec<El>)> = Vec::new();
     for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
         let group = match (spec.command.as_str(), field.name.as_str()) {
@@ -105,14 +117,15 @@ fn settings_form(s: &State, spec: &FormSpec, actions: El, busy: bool, k: &Kit) -
         ));
     }
     crate::settings::page(
-        &spec.title,
-        if spec.command == "mcp" {
-            &crate::navigation::SERVERS
-        } else {
-            &rune_kit::glyphs::MIC
-        },
+        crate::settings::Header::from_title(&spec.title, glyph),
         actions,
-        (!spec.description.is_empty()).then(|| caption(&spec.description)),
+        (!spec.description.is_empty()).then(|| {
+            if spec.description_markdown {
+                markdown(&spec.description, k)
+            } else {
+                caption(&spec.description)
+            }
+        }),
         content,
         format!("settings-form-{}", s.dialogs.generation),
         k,
@@ -179,8 +192,7 @@ fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool,
         body = body.child(crate::settings::group(title, grid));
     }
     crate::settings::page(
-        &spec.title,
-        &crate::navigation::CONNECT,
+        crate::settings::Header::from_title(&spec.title, &crate::navigation::CONNECT),
         actions,
         None,
         body,

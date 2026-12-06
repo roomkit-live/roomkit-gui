@@ -9,7 +9,7 @@ use roomkit_tui::{
     ChoicePicker,
     protocol::{Choice, PanelSpec, SettingRole, SidebarTone},
 };
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, TextInput, glyphs};
 
 pub(crate) fn supported(command: &str) -> bool {
     matches!(command, "voice" | "skills" | "mcp" | "diagnostics")
@@ -181,15 +181,6 @@ fn toolbar(
     Some(content.children(filter))
 }
 
-pub(crate) fn close(command: &str, arg: Option<&str>, generation: u64, k: &Kit) -> El {
-    IconButton::new(k.glyph.close)
-        .variant(IconButtonVariant::GhostMuted)
-        .label("Close")
-        .help("Close")
-        .on_press(close_action(command, arg, generation))
-        .build(k)
-}
-
 pub(crate) fn picker(
     s: &State,
     picker: &ChoicePicker,
@@ -238,8 +229,7 @@ pub(crate) fn picker(
     let dismiss = close_action(command, cancel, gen_id);
     Some(
         page(
-            picker.title(),
-            glyph(command)?,
+            crate::settings::Header::from_title(picker.title(), glyph(command)?),
             close(command, cancel, gen_id, k),
             tools,
             content,
@@ -252,9 +242,7 @@ pub(crate) fn picker(
 
 pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
     let command = p.command.as_str();
-    if !supported(command) {
-        return None;
-    }
+    let glyph = glyph(command)?;
     let generation = s.dialogs.generation;
     let cancel = Some(p.dismiss.as_str());
     let mut actions = row().center_y().gap(6.);
@@ -281,7 +269,7 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
     let tools = toolbar(command, &all, generation, filter, k);
     let mut content = col().w_full().min_w(0.).padding(16.).gap(14.);
     if let Some(title) = &p.empty_title {
-        content = content.child(empty_state(glyph(command)?, title, &p.body));
+        content = content.child(empty_state(glyph, title, &p.body));
     } else if p.sections.is_empty() && !p.body.is_empty() {
         content = content.child(body(&p.body).wrap_anywhere());
     }
@@ -327,8 +315,7 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
     let dismiss = close_action(command, cancel, generation);
     Some(
         page(
-            &p.title,
-            glyph(command)?,
+            crate::settings::Header::from_title(&p.title, glyph),
             actions,
             tools,
             content,

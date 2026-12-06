@@ -10,9 +10,7 @@ use rune::{Color, El, Icon, Image, SurfaceFit, col, el, row};
 mod directory;
 mod row;
 use row::choice_row;
-use rune_kit::{
-    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextInput, glyphs,
-};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput, glyphs};
 
 /// The host's intent for an individual menu choice. This only affects presentation.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,22 +128,12 @@ pub(crate) fn profile_menu(
         glyph,
         k,
     );
-    let close = IconButton::new(k.glyph.close)
-        .variant(IconButtonVariant::GhostMuted)
-        .label("Close")
-        .help("Close")
-        .on_press(crate::cards::close_action(
-            picker.command(),
-            None,
-            generation,
-        ))
-        .build(k);
+    let close = settings::close(picker.command(), None, generation, k);
     let tools =
         browsing.then(|| toolbar(s, picker.command(), create.map(|e| e.choice), &choices, k));
     Some(
         settings::page(
-            picker.title(),
-            glyph,
+            crate::settings::Header::from_title(picker.title(), glyph),
             close,
             tools,
             body,

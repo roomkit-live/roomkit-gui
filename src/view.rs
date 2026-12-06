@@ -123,16 +123,16 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         && !s.closing
         && s.session.permissions().is_empty()
         && s.session.question().is_none()
-        && (s
-            .session
-            .form()
-            .is_some_and(|f| crate::settings::glyph(&f.spec().command).is_some())
+        && (s.page == Page::ReplySettings
+            || s.session
+                .form()
+                .is_some_and(|f| crate::settings::glyph(&f.spec().command).is_some())
             || s.session.picker().is_some_and(|p| {
                 crate::settings::glyph(p.command()).is_some()
                     || p.entries().iter().any(|c| c.model_library.is_some())
             })
             || s.session.panel().is_some_and(|p| {
-                crate::settings::pages::supported(&p.spec().command)
+                crate::settings::glyph(&p.spec().command).is_some()
                     || p.spec()
                         .actions
                         .iter()
@@ -350,6 +350,41 @@ fn elapsed(seconds: u64) -> String {
     }
 }
 
+fn active_status(s: &State, snap: &Snapshot) -> String {
+    use roomkit_tui::ThoughtState;
+    use roomkit_tui::protocol::{Item, ToolState};
+
+    let Some(run) = s.session.active_run() else {
+        return "Waiting for the host…".into();
+    };
+    for item in snap.items.iter().rev() {
+        match item {
+            Item::Tool {
+                run: owner, call, ..
+            } if owner == run => match call.state {
+                ToolState::Running => return format!("Running {}", call.name),
+                ToolState::Pending => return format!("Waiting to run {}", call.name),
+                _ => (),
+            },
+            Item::Thinking(t)
+                if &t.run == run
+                    && !t.text.trim().is_empty()
+                    && matches!(
+                        s.session.thought_state(t, s.epoch.elapsed()),
+                        ThoughtState::Open(_)
+                    ) =>
+            {
+                return "Receiving reasoning…".into();
+            }
+            Item::Message(m) if s.session.is_message_streaming(m) && !m.text.trim().is_empty() => {
+                return "Receiving a response…".into();
+            }
+            _ => (),
+        }
+    }
+    "Waiting for agent output…".into()
+}
+
 fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
     use roomkit_tui::protocol::RunOutcome;
     let mut bar = row()
@@ -361,18 +396,21 @@ fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
         .role("status");
     let label = if s.working() {
         bar = bar.child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k));
-        Some("Working…")
+        Some(active_status(s, snap))
     } else {
-        s.session.execution_outcome().map(|outcome| match outcome {
-            RunOutcome::Completed => "Execution completed",
-            RunOutcome::Failed if s.session.run_exceeded_context() => "Context limit exceeded",
-            RunOutcome::Failed => s
-                .session
-                .run_stop_reason()
-                .map_or("Execution failed", |reason| reason.label()),
-            RunOutcome::Interrupted => "Execution interrupted",
-            _ => "Execution finished",
-        })
+        s.session
+            .execution_outcome()
+            .map(|outcome| match outcome {
+                RunOutcome::Completed => "Execution completed",
+                RunOutcome::Failed if s.session.run_exceeded_context() => "Context limit exceeded",
+                RunOutcome::Failed => s
+                    .session
+                    .run_stop_reason()
+                    .map_or("Execution failed", |reason| reason.label()),
+                RunOutcome::Interrupted => "Execution interrupted",
+                _ => "Execution finished",
+            })
+            .map(str::to_owned)
     };
     if let Some(label) = label {
         let status = match s.working_seconds {

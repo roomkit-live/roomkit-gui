@@ -22,10 +22,10 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     let generation = s.dialogs.generation;
     if let Some(panel) = s.session.panel() {
         let spec = panel.spec();
-        if let Some(page) = crate::settings::pages::panel(s, spec, k) {
+        if let Some(page) = crate::model_library::panel(spec, generation, k) {
             return Some(page);
         }
-        if let Some(page) = crate::model_library::panel(spec, generation, k) {
+        if let Some(page) = crate::settings::pages::panel(s, spec, k) {
             return Some(page);
         }
         if s.task_rooms && spec.command == "tasks" {
@@ -133,19 +133,22 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         ));
     }
     let close = close_action(picker.command(), None, generation);
-    let actions = dismiss(picker.command(), None, generation, k);
     let page = if let Some(glyph) = crate::settings::glyph(picker.command()) {
         crate::settings::page(
-            picker.title(),
-            glyph,
-            actions,
+            crate::settings::Header::from_title(picker.title(), glyph),
+            crate::settings::close(picker.command(), None, generation, k),
             Some(filter),
             list.padding(16.),
             format!("settings-choices-{generation}"),
             k,
         )
     } else {
-        sheet(picker.title(), Some(filter), list, actions)
+        sheet(
+            picker.title(),
+            Some(filter),
+            list,
+            dismiss(picker.command(), None, generation, k),
+        )
     };
     Some(page.on_escape(move |s, _| close(s)))
 }
@@ -169,8 +172,7 @@ fn task_list(spec: &roomkit_tui::protocol::PanelSpec, generation: u64, k: &Kit) 
     }
     let close = close_action(&spec.command, Some(&spec.dismiss), generation);
     crate::settings::page(
-        &spec.title,
-        &crate::navigation::AGENT,
+        crate::settings::Header::from_title(&spec.title, &crate::navigation::AGENT),
         dismiss(&spec.command, Some(&spec.dismiss), generation, k),
         spec.empty_title
             .is_none()

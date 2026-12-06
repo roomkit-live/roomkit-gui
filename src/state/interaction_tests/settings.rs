@@ -126,3 +126,90 @@ fn diagnostics_navigation_and_report_actions_keep_the_host_command_at_both_width
         );
     }
 }
+
+#[test]
+fn settings_headers_align_titles_subtitles_and_close_at_both_widths() {
+    use roomkit_tui::protocol::ModelLibraryEntry;
+
+    for width in [520., 1240.] {
+        let mut bounds = Vec::new();
+        for (command, title, subtitle) in [
+            (
+                "models",
+                "Model library",
+                "Browse and download local models",
+            ),
+            ("voice", "Voice settings", "Voice agents and audio devices"),
+            ("skills", "Skills", "Global and project skills"),
+        ] {
+            let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+            snap.commands.push(CommandSpec::new(command, command));
+            let (mut s, host) = state(snap);
+            let choices = if command == "models" {
+                vec![
+                    Choice::new("source", "Browse").with_model_library(ModelLibraryEntry::Source {
+                        name: "Mirai".into(),
+                        runtime: "Uzu".into(),
+                        available: true,
+                    }),
+                    Choice::new("transfers", "Downloads")
+                        .with_model_library(ModelLibraryEntry::Transfers),
+                ]
+            } else {
+                vec![Choice::new("item", "Entry")]
+            };
+            s.apply(Event::Choices {
+                conversation: "room".into(),
+                command: command.into(),
+                title: format!("{title} · {subtitle}"),
+                choices,
+            });
+            let mut rt = Runtime::new(s, crate::view::window, (width, 740.), Env::new(true, 1.));
+            rt.frame(0.);
+            let elements = rt.elements();
+            let by_text = |value| {
+                elements
+                    .iter()
+                    .find(|e| e.text.as_deref() == Some(value))
+                    .unwrap()
+            };
+            let title = elements
+                .iter()
+                .find(|e| e.role == "heading" && e.text.as_deref() == Some(title))
+                .unwrap();
+            let subtitle = by_text(subtitle);
+            let close = elements
+                .iter()
+                .find(|e| e.label.as_deref() == Some("Close"))
+                .unwrap();
+            assert!(
+                subtitle.target[1] >= title.target[1] + title.target[3],
+                "{command} {width}: {:?} {:?}",
+                title.target,
+                subtitle.target
+            );
+            assert!(!title.text_cut && !subtitle.text_cut);
+            if command == "models" {
+                assert!(by_text("Downloads").target[1] >= close.target[1] + close.target[3]);
+            }
+            bounds.push((
+                title.target[..2].to_vec(),
+                subtitle.target[..2].to_vec(),
+                close.target,
+                title.text_style.clone(),
+                subtitle.text_style.clone(),
+            ));
+            if command == "voice" {
+                press_label(&mut rt, "Close");
+                assert_eq!(
+                    host.try_recv().unwrap().command,
+                    crate::view::invoke("voice", "dismiss-settings")
+                );
+            }
+        }
+        assert!(
+            bounds.windows(2).all(|pair| pair[0] == pair[1]),
+            "{bounds:?}"
+        );
+    }
+}

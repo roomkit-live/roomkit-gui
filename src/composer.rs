@@ -123,14 +123,16 @@ pub(crate) fn settings_sheet(s: &State, snap: &Snapshot, k: &Kit) -> El {
             tx.focus_when_shown("composer", false);
         }
     };
-    sheet(
-        "Conversation settings",
-        None,
-        actions(s, snap, k, Toolbar::Settings),
-        Button::new("Close")
+    crate::settings::page(
+        crate::settings::Header::from_title("Conversation settings", &SETTINGS),
+        crate::settings::close_button(k)
             .on_press_tx(close)
             .build(k)
             .key("close-reply-settings"),
+        None,
+        actions(s, snap, k, Toolbar::Settings).padding(16.),
+        "conversation-settings".into(),
+        k,
     )
     .on_escape(close)
 }

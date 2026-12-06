@@ -11,16 +11,7 @@ use roomkit_tui::{
     protocol::{Choice, ModelLibraryEntry as Entry, PanelSpec},
 };
 use rune::{El, SurfaceFit, TextStyle, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit};
-
-fn dismiss(command: &str, value: Option<&str>, generation: u64, k: &Kit) -> El {
-    IconButton::new(k.glyph.close)
-        .variant(IconButtonVariant::GhostMuted)
-        .label("Close")
-        .help("Close")
-        .on_press(close_action(command, value, generation))
-        .build(k)
-}
+use rune_kit::{Button, ButtonVariant, Kit};
 
 fn action(
     choice: &Choice,
@@ -52,12 +43,12 @@ pub(crate) fn home(s: &State, picker: &ChoicePicker, columns: usize, k: &Kit) ->
     }
     let generation = s.dialogs.generation;
     let command = picker.command();
-    let mut header = row().gap(8.).center_y();
+    let mut transfers = Vec::new();
     let mut grid = choice_grid(columns.clamp(1, 2));
     for choice in &choices {
         match choice.model_library.as_deref() {
             Some(Entry::Transfers) => {
-                header = header.child(action(choice, command, generation, &choice.label, false, k))
+                transfers.push(action(choice, command, generation, &choice.label, false, k))
             }
             Some(Entry::Source {
                 name,
@@ -113,10 +104,9 @@ pub(crate) fn home(s: &State, picker: &ChoicePicker, columns: usize, k: &Kit) ->
     let close = close_action(command, None, generation);
     Some(
         settings::page(
-            picker.title(),
-            &MODELS,
-            header.child(dismiss(command, None, generation, k)),
-            None,
+            crate::settings::Header::from_title(picker.title(), &MODELS),
+            settings::close(command, None, generation, k),
+            (!transfers.is_empty()).then(|| row().gap(8.).flex_wrap().children(transfers)),
             grid.padding(16.),
             format!("model-sources-{generation}"),
             k,
@@ -250,9 +240,8 @@ pub(crate) fn listing(
     }
     let close = close_action(command, None, generation);
     settings::page(
-        picker.title(),
-        &MODELS,
-        dismiss(command, None, generation, k),
+        crate::settings::Header::from_title(picker.title(), &MODELS),
+        settings::close(command, None, generation, k),
         Some(toolbar),
         list,
         format!("model-results-{generation}"),
@@ -290,9 +279,8 @@ pub(crate) fn panel(spec: &PanelSpec, generation: u64, k: &Kit) -> Option<El> {
     let close = close_action(&spec.command, cancel, generation);
     Some(
         settings::page(
-            &spec.title,
-            &MODELS,
-            dismiss(&spec.command, cancel, generation, k),
+            crate::settings::Header::from_title(&spec.title, &MODELS),
+            settings::close(&spec.command, cancel, generation, k),
             Some(row().child(action(
                 back,
                 &spec.command,
