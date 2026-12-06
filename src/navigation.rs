@@ -153,8 +153,10 @@ fn toggle_history(s: &mut State, tx: &mut Tx) {
     );
 }
 
-pub(crate) fn rail_width(compact: bool) -> f32 {
-    if compact { 60.0 } else { 238.0 }
+pub(crate) fn rail_width(compact: bool, titlebar_inset: f32) -> f32 {
+    let width: f32 = if compact { 60.0 } else { 238.0 };
+    // AppKit draws the window controls over the content, up to this measured edge.
+    width.max(titlebar_inset + 8.0)
 }
 
 pub(crate) fn open_host_page(s: &mut State, room: &ConversationId, name: &str) {
@@ -191,7 +193,7 @@ pub fn rail(
     snap: &Snapshot,
     width: f32,
     show_details: bool,
-    window_buttons: bool,
+    titlebar_inset: f32,
     layer: &mut Vec<El>,
 ) -> El {
     let k = &s.kit;
@@ -200,14 +202,16 @@ pub fn rail(
     let history = crate::history::offered(s, snap);
     let hover = s.rail.overlay();
     // Move the brand within its header when the native titlebar overlays the rail.
-    let logo_offset = if window_buttons && s.brand.is_some() {
+    let logo_offset = if titlebar_inset > 0.0 && s.brand.is_some() {
         16.0
     } else {
         0.0
     };
+    let width_of_rail = rail_width(compact, titlebar_inset);
     let outer = col()
         .key("navigation-rail")
-        .w(rail_width(compact))
+        .w(width_of_rail)
+        .min_w(width_of_rail)
         .h_full()
         .px(if compact { 8.0 } else { 12.0 })
         .pt(22.0 + logo_offset)
@@ -225,14 +229,13 @@ pub fn rail(
             stick_bottom: false,
         });
     if let Some(brand) = &s.brand {
-        bar = bar.child(
-            row()
-                .key("brand")
-                .center_y()
-                .px(if compact { 6.0 } else { 12.0 })
-                .h(40.0)
-                .child(brand.image(compact, if compact { 32.0 } else { 124.0 })),
-        );
+        let header = row().key("brand").w_full().h(40.0);
+        let header = if compact {
+            header.center()
+        } else {
+            header.center_y().px(12.0)
+        };
+        bar = bar.child(header.child(brand.image(compact, if compact { 32.0 } else { 124.0 })));
     }
     bar = bar.child(el().key("brand-space").h(20.0 - logo_offset));
     if !compact && !hover {

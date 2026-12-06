@@ -74,7 +74,8 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     cx.focus_ring(2.0, 2.0, *LIGHT);
     cx.caption_color(*NAVY);
     let (width, height) = cx.window_size();
-    let reserved = navigation::rail_width(s.rail.reserves_icons(width));
+    let titlebar_inset = cx.titlebar_inset();
+    let reserved = navigation::rail_width(s.rail.reserves_icons(width), titlebar_inset);
     let workspace_width = width - reserved;
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
@@ -220,18 +221,11 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         };
     }
     let mut layer = Vec::new();
-    let rail = navigation::rail(
-        s,
-        snap,
-        width,
-        show_details,
-        cx.titlebar_inset() > 0.0,
-        &mut layer,
-    );
+    let rail = navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer);
     let main = main.key("workspace").child(space);
     let mut shell = if s.rail.overlay() {
         shell
-            .child(rune::el().key("rail-space").w(reserved))
+            .child(rune::el().key("rail-space").w(reserved).min_w(reserved))
             .child(main)
             .child(rail.pin(Some(0.), Some(0.), None, Some(0.)))
     } else {

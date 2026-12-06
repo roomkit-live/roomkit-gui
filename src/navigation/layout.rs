@@ -143,7 +143,7 @@ mod tests {
                     s.session.snapshot().unwrap(),
                     1000.,
                     false,
-                    false,
+                    0.,
                     &mut vec![],
                 );
                 rune::el()

@@ -661,7 +661,7 @@ fn typed_messages_keep_the_same_size_as_spoken_messages_and_agent_replies() {
 }
 
 #[test]
-fn native_window_buttons_shift_only_the_sidebar_logo() {
+fn native_window_buttons_fit_inside_the_rail_above_the_logo() {
     let snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
     let (mut s, _host) = state(snap);
     s.brand = Some(crate::theme::Brand::load(&rune::ImageCache::new(
@@ -688,15 +688,28 @@ fn native_window_buttons_shift_only_the_sidebar_logo() {
                     }
                 })
                 .unwrap();
-            (logo.target, next.target)
+            (
+                logo.target,
+                next.target,
+                elements
+                    .iter()
+                    .find(|e| e.key.as_deref() == Some("navigation-rail") && !e.exiting)
+                    .unwrap()
+                    .target,
+            )
         };
-        let (plain, nav) = header(0.);
-        let (with_controls, after) = header(70.);
+        let (plain, nav, normal_rail) = header(0.);
+        let (with_controls, after, rail) = header(70.);
         assert_eq!(with_controls[1], plain[1] + 16.);
-        assert_eq!(nav, after);
+        assert_eq!(nav[1], after[1]);
         assert!(with_controls[1] + with_controls[3] < after[1]);
         if width >= 760. {
             assert_eq!(with_controls[0], after[0] + 12.);
+            assert_eq!(normal_rail, rail);
+        } else {
+            assert_eq!(normal_rail[2], 60.);
+            assert_eq!(rail[2], 78.);
+            assert!((with_controls[0] + with_controls[2] / 2. - rail[2] / 2.).abs() <= 1.);
         }
     }
 }
@@ -773,6 +786,7 @@ fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_plac
     })));
     let mut rt = Runtime::new(s, crate::view::window, (1240., 740.), Env::new(true, 1.));
     rt.set_system_reduced_motion(true);
+    rt.set_titlebar_inset(70.);
     rt.frame(0.);
     let choose = |rt: &mut Runtime<State>, option: &str| {
         press_label(rt, "Sidebar layout");
@@ -794,7 +808,7 @@ fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_plac
     choose(&mut rt, "Icons only");
     rt.pointer_move(24., 135.);
     rt.frame(0.);
-    assert!(rail_x(&rt) < 40.);
+    assert_eq!(rail_x(&rt), 39.);
     press_label(&mut rt, "Conversations");
     assert!(rt.find("history-search").is_some());
     press_label(&mut rt, "Conversations");
@@ -804,7 +818,7 @@ fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_plac
         choose(&mut rt, "Expand on hover");
         rt.pointer_move(550., 460.);
         rt.frame(0.);
-        assert!(rail_x(&rt) < 40.);
+        assert_eq!(rail_x(&rt), 39.);
         let composer = rt.find("composer").unwrap();
         rt.pointer_move(25., 135.);
         rt.frame(0.);
