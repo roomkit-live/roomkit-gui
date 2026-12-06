@@ -4,7 +4,7 @@ mod thinking;
 
 use crate::state::State;
 use crate::theme::*;
-use crate::view::{body, button, message_markdown};
+use crate::view::{BODY_FONT, body, button, message_markdown};
 use roomkit_tui::protocol::{Decision, Item, Message, Snapshot};
 use rune::{El, TextStyle, col, el, row, text};
 use rune_kit::Kit;
@@ -22,7 +22,18 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut items = snap.items[first..].iter().peekable();
     while let Some(item) = items.next() {
         let entry = match item {
-            Item::Message(m) if !m.text.trim().is_empty() => {
+            Item::Message(m)
+                if !m.text.trim().is_empty() && !roomkit_tui::render::empty_voice_cut(m) =>
+            {
+                let start = snap.items.len() - items.len() - 1;
+                let turn =
+                    roomkit_tui::render::joined_spoken_turn(&snap.items[start..], &s.session);
+                let m = if let Some((ref spoken, count)) = turn {
+                    items.nth(count - 2);
+                    spoken
+                } else {
+                    m
+                };
                 message(s, snap, m, k).key(format!("msg-{}-{}", m.actor.as_str(), m.id.as_str()))
             }
             Item::Tool { actor, run, call } => {
@@ -56,9 +67,10 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
     let italic = s.italic_messages.is_some_and(|style| style(m));
     if snap.local_actor.as_ref() == Some(&m.actor) {
-        let font = k.ty.text_xsmall;
+        let spoken = m.id.as_str().starts_with("voice-input-");
+        let font = if spoken { BODY_FONT } else { k.ty.text_xsmall };
         let content = body(&m.text).font(if italic { font.italic() } else { font });
-        let content = if m.id.as_str().starts_with("voice-input-") {
+        let content = if spoken {
             content.color(*CYAN)
         } else {
             content

@@ -23,3 +23,6 @@ https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf3
 
 Uzu — the Mirai mark used by the project's own documentation.
 https://github.com/trymirai/uzu/blob/18bd84fff8d96bac83b0e35242d5d0f57d2624e9/docs/favicon.png
+
+Hugging Face — the official logo for the model catalogue.
+https://huggingface.co/front/assets/huggingface_logo-noborder.svg

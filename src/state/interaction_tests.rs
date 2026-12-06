@@ -1,4 +1,5 @@
 mod agents;
+mod library;
 mod providers;
 
 use super::State;
@@ -564,6 +565,50 @@ fn a_truncated_reply_keeps_its_reason_in_the_desktop_status() {
 }
 
 #[test]
+fn spoken_fragments_share_one_message_and_both_speakers_use_the_body_font() {
+    let mut snap = Snapshot::new("room", "Speech", Actor::new("agent", "Agent"));
+    snap.local_actor = Some("me".into());
+    for (id, actor, words) in [
+        ("voice-input-call:1", "me", "[clear throat"),
+        ("voice-input-call:2", "me", "] Salut, ça va bien"),
+        ("voice-reply-call:3", "voice:gpt-live", "🔊 Mhm. Ok."),
+        ("voice-reply-call:4", "voice:gpt-live", "🔊 C’est cool."),
+        ("typed", "me", "Message au clavier"),
+        ("voice-input-call:5", "me", "Autre tour"),
+        ("voice-input-next:6", "me", "Nouvel appel"),
+    ] {
+        snap.items
+            .push(Item::Message(Message::new(id, actor, words)));
+    }
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (1024., 740.), Env::new(true, 2.));
+    rt.frame(0.);
+    let elements = rt.elements();
+    let size = |words: &str| {
+        elements
+            .iter()
+            .find(|e| e.text.as_deref() == Some(words))
+            .unwrap()
+            .text_style
+            .as_ref()
+            .unwrap()
+            .size
+    };
+    let normal = size("Mhm. Ok. C’est cool.");
+    assert_eq!(normal, 15.);
+    assert_eq!(size("[clear throat] Salut, ça va bien"), normal);
+    assert_eq!(size("Autre tour"), normal);
+    assert_eq!(size("Nouvel appel"), normal);
+    assert_eq!(
+        elements
+            .iter()
+            .filter(|e| e.text.as_deref().is_some_and(|t| t.ends_with(" · audio")))
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn draft_matches_agent_text_size_and_sent_messages_stay_compact() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     snap.local_actor = Some("me".into());
@@ -885,6 +930,7 @@ fn grouped_provider_fields_keep_credentials_masked_and_submit_extensions() {
             "providers",
             "Provider connection",
             vec![
+                FormField::new("id", "ID", FieldKind::Text).with_value("legacy-id"),
                 FormField::new("label", "Name", FieldKind::Text).with_value("Local connection"),
                 FormField::new("key", "API key", FieldKind::Secret).with_value("fixture-secret"),
                 FormField::new("url", "API base URL", FieldKind::Text),
@@ -904,17 +950,17 @@ fn grouped_provider_fields_keep_credentials_masked_and_submit_extensions() {
                     .any(|e| e.text.as_deref() == Some(section))
             );
         }
-        assert!(
-            !rt.elements()
-                .iter()
-                .any(|e| e.text.as_deref() == Some("fixture-secret"))
-        );
+        assert!(!rt.elements().iter().any(|e| matches!(
+            e.text.as_deref(),
+            Some("fixture-secret" | "ID" | "legacy-id")
+        )));
         press_label(&mut rt, "Save");
         let Command::SubmitForm { values, .. } = host.try_recv().unwrap().command else {
             panic!("expected provider form")
         };
         assert_eq!(values.get("key"), Some(""));
         assert_eq!(values.get("extra"), Some("custom value"));
+        assert_eq!(values.get("id"), Some("legacy-id"));
     }
 }
 

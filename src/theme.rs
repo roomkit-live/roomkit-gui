@@ -81,6 +81,10 @@ impl Brand {
                 "llamacpp",
                 include_bytes!("../assets/providers/llamacpp.svg"),
             ),
+            (
+                "huggingface",
+                include_bytes!("../assets/providers/huggingface.svg"),
+            ),
             ("uzu", include_bytes!("../assets/providers/mirai.png")),
         ];
         Self {

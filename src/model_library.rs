@@ -1,0 +1,290 @@
+//! The desktop model catalogue, from source selection to local files and transfers.
+use crate::{
+    cards::{activate, close_action},
+    navigation::MODELS,
+    settings,
+    state::State,
+    theme::*,
+};
+use roomkit_tui::{
+    ChoicePicker,
+    protocol::{Choice, ModelLibraryEntry as Entry, PanelSpec},
+};
+use rune::{El, SurfaceFit, TextStyle, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit};
+
+fn dismiss(command: &str, value: Option<&str>, generation: u64, k: &Kit) -> El {
+    IconButton::new(k.glyph.close)
+        .variant(IconButtonVariant::GhostMuted)
+        .label("Close")
+        .help("Close")
+        .on_press(close_action(command, value, generation))
+        .build(k)
+}
+
+fn action(
+    choice: &Choice,
+    command: &str,
+    generation: u64,
+    label: &str,
+    primary: bool,
+    k: &Kit,
+) -> El {
+    Button::new(label)
+        .variant(if primary {
+            ButtonVariant::Contrast
+        } else {
+            ButtonVariant::Outline
+        })
+        .help(&choice.description)
+        .on_press(activate(command, &choice.value, generation))
+        .build(k)
+        .label(&choice.label)
+}
+
+pub(crate) fn home(s: &State, picker: &ChoicePicker, columns: usize, k: &Kit) -> Option<El> {
+    let choices = picker.entries();
+    if !choices
+        .iter()
+        .any(|c| matches!(c.model_library.as_deref(), Some(Entry::Source { .. })))
+    {
+        return None;
+    }
+    let generation = s.dialogs.generation;
+    let command = picker.command();
+    let mut header = row().gap(8.).center_y();
+    let mut grid = choice_grid(columns.clamp(1, 2));
+    for choice in &choices {
+        match choice.model_library.as_deref() {
+            Some(Entry::Transfers) => {
+                header = header.child(action(choice, command, generation, &choice.label, false, k))
+            }
+            Some(Entry::Source {
+                name,
+                runtime,
+                available,
+            }) => {
+                let mark = choice
+                    .provider_brand
+                    .as_deref()
+                    .and_then(|id| s.brand.as_ref()?.provider(id))
+                    .map(|img| {
+                        el().size(32., 32.)
+                            .pixels_fit(img.pixels(), SurfaceFit::Fit)
+                            .a11y_hidden()
+                    })
+                    .unwrap_or_else(|| icon(&MODELS, 28.).color(*LIGHT));
+                let identity = row().gap(12.).center_y().child(mark).child(
+                    col()
+                        .min_w(0.)
+                        .gap(2.)
+                        .child(text(name).font(TextStyle::new(18., 600.)).color(*INK))
+                        .child(caption(runtime)),
+                );
+                let mut buttons = row().flex_wrap().gap(8.).child(
+                    action(choice, command, generation, "Browse models", true, k)
+                        .disabled(!available),
+                );
+                for other in choices
+                    .iter()
+                    .filter(|c| c.provider_brand == choice.provider_brand)
+                {
+                    let label = match other.model_library.as_deref() {
+                        Some(Entry::Installed) => "Installed",
+                        Some(Entry::SearchAll) => "Search all GGUF",
+                        _ => continue,
+                    };
+                    buttons = buttons.child(action(other, command, generation, label, false, k));
+                }
+                grid = grid.child(settings::group(
+                    "",
+                    col()
+                        .min_w(0.)
+                        .w_full()
+                        .gap(12.)
+                        .child(identity)
+                        .child(caption(&choice.description))
+                        .child(buttons),
+                ));
+            }
+            _ => {}
+        }
+    }
+    let close = close_action(command, None, generation);
+    Some(
+        settings::page(
+            picker.title(),
+            &MODELS,
+            header.child(dismiss(command, None, generation, k)),
+            None,
+            grid.padding(16.),
+            format!("model-sources-{generation}"),
+            k,
+        )
+        .on_escape(move |s, _| close(s)),
+    )
+}
+
+pub(crate) fn navigation(choice: &Choice) -> bool {
+    matches!(
+        choice.model_library.as_deref(),
+        Some(Entry::Back | Entry::Browse)
+    )
+}
+
+pub(crate) fn listing(
+    s: &State,
+    picker: &ChoicePicker,
+    shown: &[Choice],
+    filter: El,
+    k: &Kit,
+) -> El {
+    let entries = picker.entries();
+    let command = picker.command();
+    let generation = s.dialogs.generation;
+    let mut toolbar = col().w_full().gap(10.);
+    let mut links = row().gap(8.).flex_wrap();
+    for c in entries.iter().filter(|c| navigation(c)) {
+        links = links.child(action(c, command, generation, &c.label, false, k));
+    }
+    if picker.is_search()
+        && let Some(snap) = s.session.snapshot()
+        && snap.commands.iter().any(|c| c.name == "models")
+    {
+        let room = snap.conversation.clone();
+        links = links.child(crate::view::button(
+            "Model library",
+            move |s| {
+                if crate::cards::visible(s, generation) {
+                    crate::navigation::open_host_page(s, &room, "models");
+                }
+            },
+            k,
+        ));
+    }
+    toolbar = toolbar.child(links);
+    if picker.is_search() || entries.iter().any(|c| !navigation(c)) {
+        toolbar = toolbar.child(filter);
+    }
+    let mut list = col().w_full().min_w(0.).padding(16.);
+    if let Some(error) = picker.search_error() {
+        list = list.child(caption(error));
+    } else if shown.is_empty() {
+        if picker.searching() || picker.is_search() || !s.dialogs.filter.text.is_empty() {
+            list = list.child(caption(if picker.searching() {
+                "Searching…"
+            } else {
+                "No matching models."
+            }));
+        }
+    } else {
+        let mut table = col()
+            .w_full()
+            .min_w(0.)
+            .fill(*RAIL)
+            .border(1., *LINE)
+            .radius(10.)
+            .clip_rounded(10.);
+        for (i, c) in shown.iter().enumerate() {
+            let row = if let Some(Entry::Item {
+                name,
+                detail,
+                metric,
+                status,
+            }) = c.model_library.as_deref()
+            {
+                let mut identity = col().min_w(0.).grow(1.).gap(3.).child(
+                    text(name)
+                        .font(TextStyle::new(14., 600.))
+                        .color(*INK)
+                        .truncate()
+                        .help_when_truncated(name),
+                );
+                if !detail.is_empty() {
+                    identity =
+                        identity.child(caption(detail).truncate().help_when_truncated(detail));
+                }
+                let mut content = row()
+                    .w_full()
+                    .min_w(0.)
+                    .px(12.)
+                    .py(9.)
+                    .gap(8.)
+                    .center_y()
+                    .border_sides([0., 0., 1., 0.], *LINE)
+                    .child(identity);
+                if !metric.is_empty() {
+                    content = content.child(caption(metric));
+                }
+                if !status.is_empty() {
+                    content = content.child(caption(status).color(*LIGHT));
+                }
+                if i == s.dialogs.choice {
+                    content = content.fill(*ACTIVE);
+                }
+                let open = activate(command, &c.value, generation);
+                k.interactive(content)
+                    .hover(LIGHT.alpha(0.075))
+                    .role("button")
+                    .label(&c.label)
+                    .description(&c.description)
+                    .focusable(true)
+                    .on_press(move |s: &mut State| open(s))
+                    .child(icon(k.glyph.caret_right, 14.).color(*MUTED).a11y_hidden())
+            } else {
+                super::cards::choice_button(c, command, generation, i == s.dialogs.choice, k)
+            };
+            table = table.child(row.key(format!("choice-{generation}-{}", c.value)));
+        }
+        list = list.child(table);
+    }
+    let close = close_action(command, None, generation);
+    settings::page(
+        picker.title(),
+        &MODELS,
+        dismiss(command, None, generation, k),
+        Some(toolbar),
+        list,
+        format!("model-results-{generation}"),
+        k,
+    )
+    .on_escape(move |s, _| close(s))
+}
+
+pub(crate) fn panel(spec: &PanelSpec, generation: u64, k: &Kit) -> Option<El> {
+    let back = spec.actions.iter().find(|c| navigation(c))?;
+    let cancel = (!spec.dismiss.is_empty()).then_some(spec.dismiss.as_str());
+    let buttons = spec
+        .actions
+        .iter()
+        .filter(|c| !navigation(c))
+        .fold(row().gap(8.).flex_wrap(), |r, c| {
+            r.child(action(c, &spec.command, generation, &c.label, false, k))
+        });
+    let detail = col()
+        .min_w(0.)
+        .w_full()
+        .gap(14.)
+        .child(crate::view::body(&spec.body).wrap_anywhere())
+        .child(buttons);
+    let close = close_action(&spec.command, cancel, generation);
+    Some(
+        settings::page(
+            &spec.title,
+            &MODELS,
+            dismiss(&spec.command, cancel, generation, k),
+            Some(row().child(action(
+                back,
+                &spec.command,
+                generation,
+                &back.label,
+                false,
+                k,
+            ))),
+            col().padding(16.).child(settings::group("", detail)),
+            format!("model-panel-{}", spec.id),
+            k,
+        )
+        .on_escape(move |s, _| close(s)),
+    )
+}

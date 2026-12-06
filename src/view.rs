@@ -21,9 +21,11 @@ pub(crate) fn button(
         .build(k)
 }
 
+pub(crate) const BODY_FONT: TextStyle = TextStyle::new(15., 400.);
+
 pub(crate) fn body(content: impl Into<String>) -> El {
     text(content)
-        .font(TextStyle::new(15.0, 400.0))
+        .font(BODY_FONT)
         .color(*INK)
         .wrap()
         .selectable(true)
@@ -125,9 +127,16 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .session
             .form()
             .is_some_and(|f| crate::settings::glyph(&f.spec().command).is_some())
-            || s.session
-                .picker()
-                .is_some_and(|p| crate::settings::glyph(p.command()).is_some()));
+            || s.session.picker().is_some_and(|p| {
+                crate::settings::glyph(p.command()).is_some()
+                    || p.entries().iter().any(|c| c.model_library.is_some())
+            })
+            || s.session.panel().is_some_and(|p| {
+                p.spec()
+                    .actions
+                    .iter()
+                    .any(crate::model_library::navigation)
+            }));
     let main = col().grow(1.0).min_w(0.0).h_full();
     let main = if configuring && crate::voice::status(s).is_none() {
         main

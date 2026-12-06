@@ -7,6 +7,7 @@ mod dialogs;
 mod forms;
 mod history;
 mod menus;
+mod model_library;
 mod navigation;
 mod questions;
 mod removal;

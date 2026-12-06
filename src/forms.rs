@@ -88,6 +88,9 @@ fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool,
     let kind = selected("kind");
     let mut sections: Vec<(&str, Vec<El>)> = Vec::new();
     for (i, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+        if field.name == "id" && s.dialogs.initial_value(i).is_some_and(|id| !id.is_empty()) {
+            continue;
+        }
         // Keep drafts when the user switches methods. Hosts still receive the whole form.
         let relevant = match field.name.as_str() {
             "key" => !matches!(authentication, Some("none" | "environment")),

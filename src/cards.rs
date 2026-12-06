@@ -22,6 +22,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     let generation = s.dialogs.generation;
     if let Some(panel) = s.session.panel() {
         let spec = panel.spec();
+        if let Some(page) = crate::model_library::panel(spec, generation, k) {
+            return Some(page);
+        }
         if s.task_rooms && spec.command == "tasks" {
             return Some(task_list(spec, generation, k));
         }
@@ -41,6 +44,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         );
     }
     let picker = s.session.picker()?;
+    if let Some(page) = crate::model_library::home(s, picker, columns, k) {
+        return Some(page);
+    }
     let search = picker.is_search();
     if !search && let Some(menu) = crate::menus::profile_menu(s, picker, columns, k) {
         return Some(menu);
@@ -70,6 +76,11 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     };
     let filter = filter.build(k).key("choice-filter");
     let shown = shown_choices(s);
+    if picker.is_search() && picker.command() == "models"
+        || picker.entries().iter().any(|c| c.model_library.is_some())
+    {
+        return Some(crate::model_library::listing(s, picker, &shown, filter, k));
+    }
     let mut list = choice_grid(columns);
     if let Some(error) = picker.search_error() {
         list = list.child(caption(error));
@@ -143,7 +154,13 @@ pub(crate) fn visible(s: &State, generation: u64) -> bool {
         && s.session.question().is_none()
 }
 
-fn choice_button(choice: &Choice, name: &str, generation: u64, highlighted: bool, k: &Kit) -> El {
+pub(crate) fn choice_button(
+    choice: &Choice,
+    name: &str,
+    generation: u64,
+    highlighted: bool,
+    k: &Kit,
+) -> El {
     let activate = activate(name, &choice.value, generation);
     highlighted_row(
         &choice.label,
@@ -165,7 +182,10 @@ fn shown_choices(s: &State) -> Vec<Choice> {
     let Some(picker) = s.session.picker() else {
         return Vec::new();
     };
-    let entries = picker.entries().into_iter();
+    let entries = picker
+        .entries()
+        .into_iter()
+        .filter(|c| !crate::model_library::navigation(c));
     if picker.is_search() {
         return entries.cloned().collect();
     }
