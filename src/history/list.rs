@@ -76,9 +76,13 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
         )
         .child(refresh);
 
+    // The rail itself scrolls on shorter windows. Reserve enough space inside it
+    // to read and scroll recent conversations even with all settings visible.
+    let visible_rows = history.entries.len().clamp(1, 4) as f32;
+    let list_height = 24. + 36. * visible_rows;
     col()
         .w_full()
-        .min_h(0.0)
+        .min_h(68. + list_height)
         .grow(1.0)
         .gap(6.0)
         .child(header)
@@ -86,7 +90,7 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
         .child(
             rows.key("history-scroll")
                 .grow(1.0)
-                .min_h(0.0)
+                .min_h(list_height)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 }),

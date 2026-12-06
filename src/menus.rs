@@ -313,7 +313,7 @@ fn menu_list(
                 } else {
                     (
                         "No providers configured",
-                        "Choose a connection option above to make its models available to your agents.",
+                        "Sign in with an account, choose Add OpenAI API for an API key, or choose Add provider for a local model or another service.",
                     )
                 };
                 list = list.child(empty_state(glyph, title, help));
