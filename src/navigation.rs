@@ -79,6 +79,8 @@ pub(crate) static DETAILS: Icon = glyph(
     r#"<path d="M3 5h18v14H3zm11 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>"#,
 );
 
+const NAVIGATION_LABEL: TextStyle = TextStyle::new(14.0, 550.0);
+
 fn item(
     label: &str,
     glyph: &'static Icon,
@@ -107,7 +109,7 @@ fn item(
     } else {
         line.px(12.0).child(
             text(label)
-                .font(TextStyle::new(14.0, 550.0))
+                .font(NAVIGATION_LABEL)
                 .color(if active { *INK } else { *MUTED })
                 .a11y_hidden(),
         )

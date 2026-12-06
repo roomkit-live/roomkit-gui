@@ -119,11 +119,10 @@ impl Brand {
     }
 }
 
+pub(crate) const CAPTION_FONT: TextStyle = TextStyle::new(12.0, 450.0);
+
 pub fn caption(value: impl Into<String>) -> El {
-    text(value)
-        .color(*MUTED)
-        .font(TextStyle::new(12.0, 450.0))
-        .wrap()
+    text(value).color(*MUTED).font(CAPTION_FONT).wrap()
 }
 
 /// A non-interactive collection placeholder. Keep the explanation readable in narrow sidebars too.

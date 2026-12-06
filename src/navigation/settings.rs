@@ -58,6 +58,9 @@ pub(super) fn menu(s: &State, snap: &Snapshot, compact: bool, k: &Kit, layer: &m
         .min_width(228.)
         .open(s.rail.menu_open)
         .on_close(|s: &mut State| s.rail.close_menu());
+    if !s.rail.menu_open {
+        return menu.build_trigger(k);
+    }
     for &(group, entries) in GROUPS {
         let mut offered = entries
             .iter()
@@ -82,5 +85,9 @@ pub(super) fn menu(s: &State, snap: &Snapshot, compact: bool, k: &Kit, layer: &m
             menu = menu.item(entry);
         }
     }
-    menu.item(layout::menu_item(s)).build(k, layer)
+    let mut menu_kit = k.clone();
+    menu_kit.ty.ui_compact = NAVIGATION_LABEL;
+    menu_kit.ty.small_medium = CAPTION_FONT;
+    menu_kit.c.text_faint = *MUTED;
+    menu.item(layout::menu_item(s)).build(&menu_kit, layer)
 }

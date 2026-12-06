@@ -2,6 +2,31 @@ use super::*;
 use roomkit_tui::protocol::{Choice, PanelSection, PanelSpec, SettingRole};
 
 #[test]
+fn settings_menu_and_submenu_use_the_rail_typography() {
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("agents", "Agents"));
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (1180., 800.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    let font = |rt: &Runtime<State>, label: &str| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.text.as_deref() == Some(label))
+            .unwrap_or_else(|| panic!("Missing text {label}"))
+            .text_style
+            .unwrap()
+    };
+    let item = font(&rt, "Settings");
+    let section = font(&rt, "Workspace");
+    press_label(&mut rt, "Settings");
+    assert_eq!(font(&rt, "Agents"), item);
+    assert_eq!(font(&rt, "AI setup"), section);
+    press_role(&mut rt, "menuitem", "Sidebar layout");
+    assert_eq!(font(&rt, "Fit to window"), item);
+}
+
+#[test]
 fn empty_settings_share_typography_and_keep_their_actions_at_both_widths() {
     for width in [520., 1240.] {
         let mut styles = Vec::new();
