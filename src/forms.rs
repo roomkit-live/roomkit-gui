@@ -45,7 +45,7 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     } else if spec.command == "providers" {
         provider(s, spec, actions, columns, busy, k)
     } else if let Some(glyph) = crate::settings::glyph(&spec.command) {
-        settings_form(s, spec, glyph, actions, busy, k)
+        settings_form(s, spec, glyph, actions, columns, busy, k)
     } else {
         let mut fields = col().gap(12.0);
         if !spec.description.is_empty() {
@@ -88,12 +88,15 @@ fn settings_form(
     spec: &FormSpec,
     glyph: &'static rune::Icon,
     actions: El,
+    columns: usize,
     busy: bool,
     k: &Kit,
 ) -> El {
     let mut groups: Vec<(&str, Vec<El>)> = Vec::new();
     for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
         let group = match (spec.command.as_str(), field.name.as_str()) {
+            ("executors", "schedule" | "group" | "url") => "Send tasks from this workspace",
+            ("executors", _) => "Run this machine as a worker",
             ("voice", _) => "Profile",
             ("mcp", "id" | "url" | "program" | "args") => "Server",
             ("mcp", "environment" | "bearer_env" | "headers") => "Environment and credentials",
@@ -109,7 +112,13 @@ fn settings_form(
             groups.push((group, vec![control]));
         }
     }
-    let mut content = col().w_full().min_w(0.).padding(16.).gap(12.);
+    let mut content = if spec.command == "executors" && columns > 1 {
+        crate::theme::choice_grid(2)
+    } else {
+        col().w_full().min_w(0.)
+    }
+    .padding(16.)
+    .gap(12.);
     for (heading, fields) in groups {
         content = content.child(crate::settings::group(
             heading,

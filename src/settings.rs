@@ -15,6 +15,7 @@ pub(crate) fn glyph(command: &str) -> Option<&'static Icon> {
         "models" => Some(&MODELS),
         "voice" => Some(&rune_kit::glyphs::MIC),
         "mcp" => Some(&crate::navigation::SERVERS),
+        "executors" => Some(&crate::navigation::EXECUTORS),
         "skills" => Some(&crate::navigation::SKILLS),
         "diagnostics" => Some(&crate::navigation::DIAGNOSTICS),
         _ => None,

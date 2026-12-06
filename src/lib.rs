@@ -190,7 +190,7 @@ fn run_window(
             s.brand = Some(theme::Brand::load(&rune::ImageCache::new(wake)))
         }),
         poll: Some(State::poll),
-        ..AppSpec::new(title, (1024.0, 740.0), State::default, view::window)
+        ..AppSpec::new(title, (1180.0, 800.0), State::default, view::window)
     };
     // On macOS, Rune's native Metal surface can wait on a GPU fence on the event
     // thread while on-device inference is running. Use wgpu's Metal presenter.

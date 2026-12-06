@@ -79,12 +79,17 @@ fn empty_settings_share_typography_and_keep_their_actions_at_both_widths() {
 fn diagnostics_navigation_and_report_actions_keep_the_host_command_at_both_widths() {
     for width in [520., 1240.] {
         let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
-        for command in ["voice", "mcp", "skills", "diagnostics"] {
+        for command in ["voice", "mcp", "skills", "diagnostics", "executors"] {
             snap.commands.push(CommandSpec::new(command, command));
         }
         let (s, host) = state(snap);
         let mut rt = Runtime::new(s, crate::view::window, (width, 800.), Env::new(true, 1.));
         rt.frame(0.);
+        press_label(&mut rt, "Executors");
+        assert_eq!(
+            host.try_recv().unwrap().command,
+            crate::view::invoke("executors", "")
+        );
         press_label(&mut rt, "Voice");
         assert_eq!(
             host.try_recv().unwrap().command,

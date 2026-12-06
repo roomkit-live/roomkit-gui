@@ -45,6 +45,10 @@ pub(crate) static SERVERS: Icon = glyph(
     "roomkit-servers",
     r#"<g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M6 6.5h2m-2 11h2"/></g>"#,
 );
+pub(crate) static EXECUTORS: Icon = glyph(
+    "roomkit-executors",
+    r#"<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="8" y="2" width="8" height="6" rx="1.5"/><path d="M12 8v4M6 16v-4h12v4"/><rect x="2" y="16" width="8" height="6" rx="1.5"/><rect x="14" y="16" width="8" height="6" rx="1.5"/></g>"#,
+);
 pub(crate) static SKILLS: Icon = glyph(
     "roomkit-skills",
     r#"<path d="M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>"#,
@@ -345,6 +349,7 @@ pub fn rail(
         ("voice", "Voice", &rune_kit::glyphs::MIC),
         ("mcp", "MCP servers", &SERVERS),
         ("skills", "Skills", &SKILLS),
+        ("executors", "Executors", &EXECUTORS),
         ("diagnostics", "Diagnostics", &DIAGNOSTICS),
     ];
     if settings.iter().any(|(name, _, _)| offered(name)) {

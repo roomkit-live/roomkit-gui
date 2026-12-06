@@ -12,7 +12,10 @@ use roomkit_tui::{
 use rune_kit::{Button, ButtonVariant, DescriptionList, DescriptionListLayout, TextInput, glyphs};
 
 pub(crate) fn supported(command: &str) -> bool {
-    matches!(command, "voice" | "skills" | "mcp" | "diagnostics")
+    matches!(
+        command,
+        "voice" | "skills" | "mcp" | "executors" | "diagnostics"
+    )
 }
 
 pub(crate) fn in_toolbar(c: &Choice) -> bool {
@@ -73,11 +76,17 @@ fn directory(
             entry = entry.fill(*ACTIVE);
         }
         if !status.is_empty() {
+            let (ink, background) = match (command, status) {
+                ("executors", "Online") => (k.c.success.fg, k.c.success.fg.alpha(0.14)),
+                ("executors", "Busy") => (k.c.warning.fg, k.c.warning.fg.alpha(0.14)),
+                ("executors", "Offline") => (*MUTED, *SLATE),
+                _ => (*LIGHT, *ACTIVE),
+            };
             entry = entry.child(
                 text(status)
                     .font(k.ty.text_xsmall)
-                    .color(*LIGHT)
-                    .fill(*ACTIVE)
+                    .color(ink)
+                    .fill(background)
                     .px(7.)
                     .py(3.)
                     .radius(6.)
@@ -195,7 +204,8 @@ pub(crate) fn picker(
     let gen_id = s.dialogs.generation;
     let all = picker.entries();
     let count = all.iter().filter(|c| !in_toolbar(c)).count();
-    let filter = (count > 6 || command == "skills" && count > 0).then_some(filter);
+    let filter =
+        (count > 6 || matches!(command, "skills" | "executors") && count > 0).then_some(filter);
     let highlighted = filter.is_some().then_some(s.dialogs.choice);
     let tools = toolbar(command, &all, gen_id, filter, k);
     let mut content = col().w_full().min_w(0.).padding(16.);
@@ -273,17 +283,20 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option
     } else if p.sections.is_empty() && !p.body.is_empty() {
         content = content.child(body(&p.body).wrap_anywhere());
     }
-    if count > 0 {
+    let mut entries = (count > 0).then(|| {
         let query = s.dialogs.filter.text.trim().to_lowercase();
         let shown: Vec<_> = all
             .into_iter()
             .filter(|c| !in_toolbar(c) && matches(c, &query))
             .collect();
-        content = content.child(if shown.is_empty() {
+        if shown.is_empty() {
             no_matches("No matching entries", k)
         } else {
             directory(&shown, command, None, generation, k)
-        });
+        }
+    });
+    if command != "executors" {
+        content = content.children(entries.take());
     }
     for section in &p.sections {
         let (mark, ink) = match section.tone {
@@ -330,6 +343,7 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option
             col().w_full().min_w(0.).gap(8.).child(heading).child(value),
         ));
     }
+    content = content.children(entries);
     let dismiss = close_action(command, cancel, generation);
     Some(
         page(
