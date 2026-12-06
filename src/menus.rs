@@ -8,9 +8,10 @@ use crate::{
 use roomkit_tui::{ChoicePicker, protocol::Choice};
 use rune::{Color, El, Icon, Image, SurfaceFit, col, el, row};
 mod directory;
+mod providers;
 mod row;
 use row::choice_row;
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, Kit, TextInput, glyphs};
 
 /// The host's intent for an individual menu choice. This only affects presentation.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,10 @@ pub enum ChoiceRole {
     },
     /// Open the creation workflow for the catalogue.
     Create,
+    /// Set up an on-device inference engine.
+    LocalRuntime,
+    /// Inspect the machine running local inference.
+    DeviceHardware,
     /// Choose a configuration for use.
     Select,
     /// An available option in a selection workflow.
@@ -119,7 +124,7 @@ pub(crate) fn profile_menu(
     let glyph = settings::glyph(picker.command()).unwrap_or(&crate::navigation::CONNECT);
     let generation = s.dialogs.generation;
     let browsing = create.is_some() || choices.iter().all(|entry| entry.role == ChoiceRole::Option);
-    let body = menu_list(
+    let mut body = menu_list(
         s,
         picker,
         &choices,
@@ -129,8 +134,19 @@ pub(crate) fn profile_menu(
         k,
     );
     let close = settings::close(picker.command(), None, generation, k);
-    let tools =
-        browsing.then(|| toolbar(s, picker.command(), create.map(|e| e.choice), &choices, k));
+    let tools = if picker.command() == "providers" && create.is_some() {
+        body = col()
+            .w_full()
+            .min_w(0.)
+            .padding(16.)
+            .gap(16.)
+            .child(providers::setup(&choices, columns, generation, k))
+            .child(filter(s, "Search saved providers…", k))
+            .child(body);
+        None
+    } else {
+        browsing.then(|| toolbar(s, picker.command(), create.map(|e| e.choice), k))
+    };
     Some(
         settings::page(
             crate::settings::Header::from_title(picker.title(), glyph),
@@ -148,70 +164,29 @@ pub(crate) fn profile_menu(
     )
 }
 
-fn toolbar(
-    s: &State,
-    command: &str,
-    create: Option<&Choice>,
-    entries: &[Entry<'_>],
-    k: &Kit,
-) -> El {
-    let filter = TextInput::new(&s.dialogs.filter)
+fn filter(s: &State, placeholder: &str, k: &Kit) -> El {
+    TextInput::new(&s.dialogs.filter)
         .width(None)
         .leading_icon(k.glyph.search)
         .clear_button()
         .label("Filter choices")
-        .placeholder(if create.is_some() && command == "agents" {
-            "Search agents…"
-        } else if create.is_some() && command == "providers" {
-            "Search providers…"
-        } else {
-            "Search choices…"
-        })
+        .placeholder(placeholder)
         .on_edit(|s: &mut State| &mut s.dialogs.filter)
         .build(k)
-        .key("choice-filter");
-    if command == "providers"
-        && let Some(create) = create
-    {
-        let mut actions = row()
-            .key("provider-options")
-            .w_full()
-            .min_w(0.)
-            .flex_wrap()
-            .gap(8.)
-            .role("group")
-            .label("Connection options")
-            .child(
-                Button::new(create.label.trim_start_matches("+ "))
-                    .variant(ButtonVariant::Contrast)
-                    .control_size(ControlSize::Large)
-                    .icon(&glyphs::PLUS)
-                    .help(&create.description)
-                    .on_press(activate(command, &create.value, s.dialogs.generation))
-                    .build(k),
-            );
-        for entry in entries
-            .iter()
-            .filter(|e| !matches!(e.role, ChoiceRole::Configured { .. } | ChoiceRole::Create))
-        {
-            let c = entry.choice;
-            let mut button = Button::new(c.label.trim_start_matches("+ "))
-                .variant(ButtonVariant::Outline)
-                .control_size(ControlSize::Large)
-                .help(&c.description)
-                .on_press(activate(command, &c.value, s.dialogs.generation));
-            if let Some(logo) = entry.logo(18.) {
-                button = button.leading(logo);
-            }
-            actions = actions.child(button.build(k).key(format!("provider-option-{}", c.value)));
-        }
-        return col()
-            .w_full()
-            .min_w(0.)
-            .gap(12.)
-            .child(actions)
-            .child(filter.w_full());
-    }
+        .w_full()
+        .key("choice-filter")
+}
+
+fn toolbar(s: &State, command: &str, create: Option<&Choice>, k: &Kit) -> El {
+    let filter = filter(
+        s,
+        if create.is_some() && command == "agents" {
+            "Search agents…"
+        } else {
+            "Search choices…"
+        },
+        k,
+    );
     let mut toolbar = row()
         .w_full()
         .gap(8.0)
@@ -260,7 +235,10 @@ fn menu_list(
                     }))
         })
         .collect();
-    let mut list = col().w_full().padding(16.0).gap(6.0);
+    let mut list = col()
+        .w_full()
+        .padding(if provider_catalogue { 0. } else { 16. })
+        .gap(6.);
     if matches.is_empty() && (!catalogue || !query.is_empty()) {
         return list.child(if query.is_empty() {
             empty_state(
@@ -313,7 +291,7 @@ fn menu_list(
                 } else {
                     (
                         "No providers configured",
-                        "Sign in with an account, choose Add OpenAI API for an API key, or choose Add provider for a local model or another service.",
+                        "Choose a connection above. Once saved, it will appear here and can be shared by agents across your projects.",
                     )
                 };
                 list = list.child(empty_state(glyph, title, help));

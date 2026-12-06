@@ -19,6 +19,8 @@ fn provider_directory() -> (State, Host) {
     )));
     s.choice_roles = Some(|_, value, _| match value {
         "add" => ChoiceRole::Create,
+        "add-local:uzu" | "add-local:llamacpp" => ChoiceRole::LocalRuntime,
+        "hardware" => ChoiceRole::DeviceHardware,
         value if value.starts_with("open:") => ChoiceRole::Configured { active: false },
         _ => ChoiceRole::Plain,
     });
@@ -36,7 +38,11 @@ fn provider_directory() -> (State, Host) {
         })
     });
     let mut choices = vec![
-        Choice::new("add", "+ Add provider"),
+        Choice::new("add", "Other API or server"),
+        Choice::new("add-local:uzu", "Set up Uzu").with_provider_brand("uzu"),
+        Choice::new("add-local:llamacpp", "Set up llama.cpp").with_provider_brand("llamacpp"),
+        Choice::new("hardware", "Device hardware")
+            .with_description("Example processor · 32 GiB system RAM"),
         Choice::new("openai", "+ Add OpenAI API").with_provider_brand("openai"),
         Choice::new("chatgpt", "Sign in with ChatGPT").with_provider_brand("chatgpt"),
         Choice::new("opencode", "Connect OpenCode Go").with_provider_brand("opencode-go"),
@@ -84,7 +90,12 @@ fn provider_directory() -> (State, Host) {
             endpoint: endpoint.into(),
             authentication: authentication.into(),
         }));
-        choices.push(choice);
+        let group = if id == "provider-6" {
+            "Local connections"
+        } else {
+            "API and account connections"
+        };
+        choices.push(choice.with_setting(group, roomkit_tui::protocol::SettingRole::Row, ""));
     }
     s.apply(Event::Choices {
         conversation: "room".into(),
@@ -138,7 +149,10 @@ fn saved_providers_align_and_filter_by_connection_details() {
             .unwrap()
             .target;
         for action in [
-            "Add provider",
+            "Other API or server",
+            "Set up Uzu",
+            "Set up llama.cpp",
+            "Device hardware",
             "Add OpenAI API",
             "Sign in with ChatGPT",
             "Connect OpenCode Go",
@@ -146,6 +160,25 @@ fn saved_providers_align_and_filter_by_connection_details() {
         ] {
             let [x, y, w, h] = button(action);
             assert!(w > 0. && h > 0. && x >= 0. && x + w <= width && y + h <= filter[1]);
+        }
+        let local = button("Set up Uzu");
+        let hosted = button("Add OpenAI API");
+        if width > 1000. {
+            assert!(local[0] + local[2] <= hosted[0]);
+        } else {
+            assert!(local[1] + local[3] <= hosted[1]);
+        }
+        for text in [
+            "Run locally",
+            "Hosted services & APIs",
+            "Local connections",
+            "API and account connections",
+            "Example processor · 32 GiB system RAM",
+        ] {
+            assert!(
+                nodes.iter().any(|e| e.text.as_deref() == Some(text)),
+                "{text}"
+            );
         }
         let mut previous = button("ChatGPT");
         for label in ["Inference lab", "OpenRouter", "Uzu"] {
@@ -197,7 +230,10 @@ fn saved_providers_align_and_filter_by_connection_details() {
 #[test]
 fn provider_setup_and_saved_actions_route_independently() {
     for (label, value) in [
-        ("Add provider", "add"),
+        ("Other API or server", "add"),
+        ("Set up Uzu", "add-local:uzu"),
+        ("Set up llama.cpp", "add-local:llamacpp"),
+        ("Device hardware", "hardware"),
         ("Sign in with Google", "google"),
         ("Uzu", "configure:provider-6"),
         ("Edit Uzu", "configure:provider-6"),

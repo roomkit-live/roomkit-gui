@@ -47,7 +47,10 @@ impl Directory {
                 columns: [&p.model, &p.connection],
             }),
             Self::Providers => choice.provider_profile.as_ref().map(|p| Details {
-                group: "Configured providers",
+                group: choice
+                    .setting
+                    .as_ref()
+                    .map_or("Configured providers", |s| s.group.as_str()),
                 subtitle: &p.kind,
                 columns: [&p.endpoint, &p.authentication],
             }),
