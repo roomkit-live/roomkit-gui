@@ -85,12 +85,25 @@ fn diagnostics_navigation_and_report_actions_keep_the_host_command_at_both_width
         let (s, host) = state(snap);
         let mut rt = Runtime::new(s, crate::view::window, (width, 800.), Env::new(true, 1.));
         rt.frame(0.);
-        press_label(&mut rt, "Executors");
+        rt.set_system_reduced_motion(true);
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.label.as_deref() == Some("Executors"))
+        );
+        press_label(&mut rt, "Settings");
+        assert!(
+            !rt.elements()
+                .iter()
+                .any(|e| e.label.as_deref() == Some("Providers"))
+        );
+        press_role(&mut rt, "menuitem", "Executors");
         assert_eq!(
             host.try_recv().unwrap().command,
             crate::view::invoke("executors", "")
         );
-        press_label(&mut rt, "Voice");
+        press_label(&mut rt, "Settings");
+        press_role(&mut rt, "menuitem", "Voice");
         assert_eq!(
             host.try_recv().unwrap().command,
             crate::view::invoke("voice", "settings")
@@ -142,7 +155,8 @@ fn diagnostics_navigation_and_report_actions_keep_the_host_command_at_both_width
             host.try_recv().unwrap().command,
             crate::view::invoke("diagnostics", "checks")
         );
-        press_label(&mut rt, "Skills");
+        press_label(&mut rt, "Settings");
+        press_role(&mut rt, "menuitem", "Skills");
         assert_eq!(
             host.try_recv().unwrap().command,
             crate::view::invoke("skills", "")

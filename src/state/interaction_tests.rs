@@ -739,11 +739,15 @@ fn native_window_buttons_fit_inside_the_rail_above_the_logo() {
 }
 
 fn press_label(rt: &mut Runtime<State>, label: &str) {
+    press_role(rt, "button", label);
+}
+
+fn press_role(rt: &mut Runtime<State>, role: &str, label: &str) {
     let element = rt
         .elements()
         .into_iter()
-        .find(|e| e.role == "button" && e.label.as_deref() == Some(label))
-        .unwrap_or_else(|| panic!("Missing button {label}"));
+        .find(|e| e.role == role && e.label.as_deref() == Some(label))
+        .unwrap_or_else(|| panic!("Missing {role} {label}"));
     let [left, top, width, height] = element.target;
     let (x, y) = (left + width / 2., top + height / 2.);
     rt.pointer_down(x, y);
@@ -891,19 +895,12 @@ fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_plac
     rt.set_titlebar_inset(70.);
     rt.frame(0.);
     let choose = |rt: &mut Runtime<State>, option: &str| {
-        press_label(rt, "Sidebar layout");
+        press_label(rt, "Settings");
+        press_role(rt, "menuitem", "Sidebar layout");
         for _ in 0..3 {
             rt.frame(1. / 60.);
         }
-        let entry = rt
-            .elements()
-            .into_iter()
-            .find(|e| e.label.as_deref() == Some(option) && e.role == "menuitemcheckbox")
-            .unwrap();
-        let [left, top, w, h] = entry.target;
-        rt.pointer_down(left + w / 2., top + h / 2.);
-        rt.pointer_up(left + w / 2., top + h / 2.);
-        rt.frame(0.);
+        press_role(rt, "menuitemcheckbox", option);
     };
     let rail_x = |rt: &Runtime<State>| rt.find("navigation-rail").unwrap().0;
     assert!(rail_x(&rt) > 100.);

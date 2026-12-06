@@ -1,7 +1,5 @@
-use super::item;
 use crate::state::State;
-use rune::El;
-use rune_kit::{Kit, Menu, MenuItem, Placement};
+use rune_kit::{MenuEntry, MenuItem};
 use std::{
     env, fs,
     io::{self, Write},
@@ -29,7 +27,8 @@ pub(crate) struct Rail {
     mode: Mode,
     pub(super) hovered: bool,
     pub(super) keyboard_focus: bool,
-    choosing: bool,
+    pub(super) menu_open: bool,
+    layout_open: bool,
     file: Option<PathBuf>,
 }
 
@@ -66,7 +65,7 @@ impl Rail {
     }
 
     fn select(&mut self, mode: Mode, value: &str) -> io::Result<()> {
-        self.choosing = false;
+        self.close_menu();
         self.mode = mode;
         if let Some(file) = &self.file {
             let directory = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
@@ -76,6 +75,11 @@ impl Rail {
             tmp.persist(file)?;
         }
         Ok(())
+    }
+
+    pub(super) fn close_menu(&mut self) {
+        self.menu_open = false;
+        self.layout_open = false;
     }
 
     pub(crate) fn overlay(&self) -> bool {
@@ -88,38 +92,30 @@ impl Rail {
 
     pub(crate) fn compact(&self, width: f32) -> bool {
         self.reserves_icons(width)
-            && !(self.overlay() && (self.hovered || self.keyboard_focus || self.choosing))
+            && !(self.overlay() && (self.hovered || self.keyboard_focus || self.menu_open))
     }
 }
 
-pub(super) fn menu(s: &State, compact: bool, k: &Kit, layer: &mut Vec<El>) -> El {
-    let trigger = item(
-        "Sidebar layout",
-        &rune_kit::shell::SIDEBAR,
-        compact,
-        s.rail.choosing,
-        k,
-        |s, _| {
-            s.rail.choosing = !s.rail.choosing;
-        },
-    );
-    let mut menu = Menu::new("sidebar-layout")
-        .trigger(trigger)
-        .placement(Placement::TopStart)
-        .min_width(176.)
-        .open(s.rail.choosing)
-        .on_close(|s: &mut State| s.rail.choosing = false);
-    for (mode, label, value) in Mode::OPTIONS {
-        menu = menu.item(MenuItem::new(label).checked(s.rail.mode == mode).on_select(
-            move |s: &mut State| {
-                if let Err(error) = s.rail.select(mode, value) {
-                    s.session
-                        .report_error(format!("Could not save sidebar layout: {error}"));
-                }
-            },
-        ));
-    }
-    menu.build(k, layer)
+pub(super) fn menu_item(s: &State) -> MenuItem {
+    let options = Mode::OPTIONS
+        .into_iter()
+        .map(|(mode, label, value)| {
+            MenuEntry::item(MenuItem::new(label).checked(s.rail.mode == mode).on_select(
+                move |s: &mut State| {
+                    if let Err(error) = s.rail.select(mode, value) {
+                        s.session
+                            .report_error(format!("Could not save sidebar layout: {error}"));
+                    }
+                },
+            ))
+        })
+        .collect();
+    MenuItem::new("Sidebar layout")
+        .key("sidebar-layout")
+        .icon(&rune_kit::shell::SIDEBAR)
+        .submenu(options, s.rail.layout_open)
+        .on_submenu(|s: &mut State, open| s.rail.layout_open = open)
+        .on_select(|s: &mut State| s.rail.layout_open = true)
 }
 
 #[cfg(test)]

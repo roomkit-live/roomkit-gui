@@ -1,5 +1,6 @@
 //! The navigation rail keeps the same actions and accessible names at both widths.
 mod layout;
+mod settings;
 use crate::{
     state::{Page, State},
     theme::*,
@@ -189,6 +190,13 @@ pub(crate) fn open_host_page(s: &mut State, room: &ConversationId, name: &str) {
     }
 }
 
+fn host_active(s: &State, name: &str) -> bool {
+    !s.dialogs.hidden
+        && (s.session.picker().is_some_and(|p| p.command() == name)
+            || s.session.form().is_some_and(|f| f.spec().command == name)
+            || s.session.panel().is_some_and(|p| p.spec().command == name))
+}
+
 fn toggle_details(s: &mut State, showing: bool) {
     if s.navigation_locked() {
         return;
@@ -259,13 +267,16 @@ pub fn rail(
     }
     let host_item = |name: &'static str, label, glyph| {
         let room = snap.conversation.clone();
-        let active = !s.dialogs.hidden
-            && (s.session.picker().is_some_and(|p| p.command() == name)
-                || s.session.form().is_some_and(|f| f.spec().command == name)
-                || s.session.panel().is_some_and(|p| p.spec().command == name));
-        item(label, glyph, compact, active, k, move |s, _| {
-            open_host_page(s, &room, name);
-        })
+        item(
+            label,
+            glyph,
+            compact,
+            host_active(s, name),
+            k,
+            move |s, _| {
+                open_host_page(s, &room, name);
+            },
+        )
         .disabled(locked)
     };
     let offered = |name: &str| snap.commands.iter().any(|cmd| cmd.name == name);
@@ -342,40 +353,6 @@ pub fn rail(
             .child(el().key("history-divider").w_full().h(1.0).fill(*LINE))
             .child(crate::history::list(s, snap, false, k).key("sidebar-history"));
     }
-    let settings = [
-        ("agents", "Agents", &AGENT),
-        ("models", "Models", &MODELS),
-        ("providers", "Providers", &CONNECT),
-        ("voice", "Voice", &rune_kit::glyphs::MIC),
-        ("mcp", "MCP servers", &SERVERS),
-        ("skills", "Skills", &SKILLS),
-        ("executors", "Executors", &EXECUTORS),
-        ("diagnostics", "Diagnostics", &DIAGNOSTICS),
-    ];
-    if settings.iter().any(|(name, _, _)| offered(name)) {
-        if !inline_history {
-            bar = bar.child(el().key("configuration-space").grow(1.0));
-        }
-        bar = bar.child(
-            el().key("configuration-divider")
-                .w_full()
-                .h(1.0)
-                .fill(*LINE),
-        );
-        if !compact && !hover {
-            bar = bar.child(
-                caption("Configuration")
-                    .key("configuration-heading")
-                    .px(12.0)
-                    .py(5.0),
-            );
-        }
-        for (name, label, glyph) in settings {
-            if offered(name) {
-                bar = bar.child(host_item(name, label, glyph));
-            }
-        }
-    }
     let outer = if hover {
         // Cover workspace controls under the drawer's padding, keeping its own controls above it.
         outer.child(
@@ -390,7 +367,10 @@ pub fn rail(
     } else {
         outer
     };
-    let mut rail = outer.child(bar).child(layout::menu(s, compact, k, layer));
+    let mut rail = outer
+        .child(bar)
+        .child(el().key("settings-divider").w_full().h(1.).fill(*LINE))
+        .child(settings::menu(s, snap, compact, k, layer));
     if hover {
         rail = rail
             .on_hover_change(|s: &mut State, inside, _| s.rail.hovered = inside)
