@@ -1,4 +1,4 @@
-//! Empty conversation layout, with the host's caption and the regular message editor.
+//! Empty conversation layout for first-time setup and the regular message editor.
 use crate::{composer, state::State, theme::*};
 use roomkit_tui::protocol::Snapshot;
 use rune::{Align, El, ScrollSpec, TextStyle, col, el, row, text};
@@ -23,9 +23,6 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
         .align(Align::Center)
         .wrap(),
     );
-    if let Some(info) = s.session.application_info() {
-        intro = intro.child(caption(info).align(Align::Center));
-    }
     let content = col()
         .w_full()
         .max_w(740.0)

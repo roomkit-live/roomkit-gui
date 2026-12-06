@@ -27,7 +27,7 @@ and typed drafts share the composer. Played replies carry a waveform in the conv
 
 | Task | How it works |
 | --- | --- |
-| Start a conversation | The welcome screen shows the host's application caption and a centered composer. Enter sends, Shift+Enter adds a line, and pasting an image attaches it when the host accepts images. |
+| Start a conversation | The welcome screen shows the host's setup action or a centered composer. Enter sends, Shift+Enter adds a line, and pasting an image attaches it when the host accepts images. |
 | Follow a run | Agent replies stream directly into the transcript. Your messages appear in boxes. Reasoning streams in italics and folds to its duration when finished. Click to expand it. The working indicator shows elapsed time and the final outcome. Scrolling up reveals **Back to bottom**. Consecutive tool calls from one actor and run share an expandable row with their intention, outcome and output. |
 | Steer an active turn | Enter hands a message to the running agent at its next step. **Send now** interrupts the work and starts answering the draft. **Answer now** does the same for a message already handed to the agent. |
 | Contact a session or executor | Type `@` at the start of a draft, filter by name and click a recipient or press Enter or Tab. The host opens the message or task form, or switches to the selected running task. |
