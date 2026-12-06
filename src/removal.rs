@@ -36,6 +36,11 @@ static TRASH: Icon = Icon {
 };
 
 pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str, k: &Kit) -> El {
+    let label = match label.trim() {
+        "" => "Untitled conversation",
+        value if value == id => "Untitled conversation",
+        value => value,
+    };
     let (origin, target, name) = (origin.clone(), id.to_owned(), label.to_owned());
     IconButton::new(&TRASH)
         .variant(IconButtonVariant::GhostMuted)
@@ -83,9 +88,17 @@ pub(crate) fn sheet_for(s: &State, k: &Kit) -> Option<El> {
                     .on_press(move |s: &mut State| confirm(s, &target))
                     .build(k),
             );
-        card = card.child(heading("Delete conversation?"))
-            .child(body(format!("Permanently delete “{}” ({}) and its local message history? This cannot be undone.", removal.label, removal.target)).wrap_anywhere())
-            .child(actions).on_escape(|s: &mut State, _| cancel(s));
+        card = card
+            .child(heading("Delete conversation?"))
+            .child(
+                body(format!(
+                    "“{}” and its local message history will be permanently deleted.",
+                    removal.label
+                ))
+                .wrap_anywhere(),
+            )
+            .child(actions)
+            .on_escape(|s: &mut State, _| cancel(s));
     } else {
         card = card
             .child(heading("Deleting conversation…"))
