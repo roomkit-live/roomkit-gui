@@ -162,7 +162,11 @@ fn entry(
         } else {
             detail.to_owned()
         })
-        .help(format!("{label}\n{detail}"))
+        .help(if detail.is_empty() {
+            label.to_owned()
+        } else {
+            format!("{label}\n{detail}")
+        })
         .focusable(true)
         .disabled(disabled)
         .on_press_tx(move |s: &mut State, tx| {

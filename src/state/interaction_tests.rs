@@ -700,6 +700,55 @@ fn press_label(rt: &mut Runtime<State>, label: &str) {
 }
 
 #[test]
+fn deletion_names_the_conversation_and_confirms_the_selected_duplicate() {
+    use roomkit_tui::protocol::Choice;
+    use std::sync::mpsc;
+
+    let mut snap = Snapshot::new("current", "Project", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("resume", "Resume"));
+    let (mut s, _host) = state(snap.clone());
+    let mut history = crate::history::History::new(Box::new(|_| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Ok(vec![
+            Choice::new("session-a", "New session").with_description("First copy"),
+            Choice::new("session-b", "New session").with_description("Second copy"),
+        ]))
+        .unwrap();
+        rx
+    }));
+    history.poll(Some(&snap));
+    s.history = Some(history);
+    s.page = super::Page::History;
+    s.history_filter.replace_text("Second");
+    let (deleted, received) = mpsc::channel();
+    s.prepare_removal = Some(Box::new(move |id| {
+        let id = id.to_owned();
+        let deleted = deleted.clone();
+        let (done, result) = mpsc::channel();
+        (
+            Box::new(move || {
+                deleted.send(id).unwrap();
+                done.send(Ok(())).unwrap();
+            }),
+            result,
+        )
+    }));
+    let mut rt = Runtime::new(s, crate::view::window, (1000., 740.), Env::new(true, 1.));
+    rt.frame(0.);
+    press_label(&mut rt, "Delete New session");
+    let elements = rt.elements();
+    assert!(elements.iter().any(|e| e.text.as_deref()
+        == Some("“New session” and its local message history will be permanently deleted.")));
+    assert!(
+        !elements
+            .iter()
+            .any(|e| e.text.as_ref().is_some_and(|t| t.contains("session-b")))
+    );
+    press_label(&mut rt, "Delete permanently");
+    assert_eq!(received.try_recv().unwrap(), "session-b");
+}
+
+#[test]
 fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_place() {
     let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
     snap.commands.push(CommandSpec::new("resume", "Resume"));

@@ -64,8 +64,7 @@ impl History {
                     entry.label = name.to_owned();
                 }
             } else {
-                self.entries
-                    .insert(0, Choice::new(id, name).with_description(id));
+                self.entries.insert(0, Choice::new(id, name));
             }
             self.title.clone_from(&snap.title);
             changed = true;
