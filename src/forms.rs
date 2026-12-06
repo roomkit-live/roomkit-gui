@@ -37,6 +37,8 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     let can_close = !busy || cancel.is_some();
     let page = if agent {
         agent::editor(s, spec, actions, columns, k)
+    } else if matches!(spec.command.as_str(), "voice" | "mcp") {
+        settings_form(s, spec, actions, busy, k)
     } else if spec.command == "providers" {
         provider(s, spec, actions, columns, busy, k)
     } else {
@@ -74,6 +76,47 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
         }
         false
     })
+}
+
+fn settings_form(s: &State, spec: &FormSpec, actions: El, busy: bool, k: &Kit) -> El {
+    let mut groups: Vec<(&str, Vec<El>)> = Vec::new();
+    for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+        let group = match (spec.command.as_str(), field.name.as_str()) {
+            ("voice", _) => "Profile",
+            ("mcp", "id" | "url" | "program" | "args") => "Server",
+            ("mcp", "environment" | "bearer_env" | "headers") => "Environment and credentials",
+            ("mcp", "timeout") => "Connection timeout",
+            _ => "Settings",
+        };
+        let control = field_view(s, field, edit, index, &field.help, k)
+            .key(format!("field-{}-{index}", s.dialogs.generation))
+            .disabled(busy);
+        if let Some((_, fields)) = groups.iter_mut().find(|(title, _)| *title == group) {
+            fields.push(control);
+        } else {
+            groups.push((group, vec![control]));
+        }
+    }
+    let mut content = col().w_full().min_w(0.).padding(16.).gap(12.);
+    for (heading, fields) in groups {
+        content = content.child(crate::settings::group(
+            heading,
+            col().min_w(0.).w_full().gap(12.).children(fields),
+        ));
+    }
+    crate::settings::page(
+        &spec.title,
+        if spec.command == "mcp" {
+            &crate::navigation::SERVERS
+        } else {
+            &rune_kit::glyphs::MIC
+        },
+        actions,
+        (!spec.description.is_empty()).then(|| caption(&spec.description)),
+        content,
+        format!("settings-form-{}", s.dialogs.generation),
+        k,
+    )
 }
 
 fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool, k: &Kit) -> El {

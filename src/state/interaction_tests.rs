@@ -1,6 +1,7 @@
 mod agents;
 mod library;
 mod providers;
+mod settings;
 
 use super::State;
 use roomkit_tui::protocol::{

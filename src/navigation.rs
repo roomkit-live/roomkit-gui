@@ -41,6 +41,18 @@ pub(crate) static MODELS: Icon = glyph(
     "roomkit-model-library",
     r#"<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="4" height="16" rx="1"/><rect x="8" y="4" width="4" height="16" rx="1"/><path d="m14 5 4-1 4 15-4 1z"/></g>"#,
 );
+pub(crate) static SERVERS: Icon = glyph(
+    "roomkit-servers",
+    r#"<g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M6 6.5h2m-2 11h2"/></g>"#,
+);
+pub(crate) static SKILLS: Icon = glyph(
+    "roomkit-skills",
+    r#"<path d="M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1zm0 0v14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>"#,
+);
+pub(crate) static DIAGNOSTICS: Icon = glyph(
+    "roomkit-diagnostics",
+    r#"<path d="M2 12h5l3-8 4 16 3-8h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>"#,
+);
 pub(crate) static TRASH: Icon = glyph(
     "roomkit-trash",
     r#"<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></g>"#,
@@ -155,7 +167,10 @@ pub(crate) fn open_host_page(s: &mut State, room: &ConversationId, name: &str) {
     }
     if name == "new" {
         s.switch(invoke(name, ""));
-    } else if s.send(invoke(name, "")).is_some() {
+    } else if s
+        .send(invoke(name, if name == "voice" { "settings" } else { "" }))
+        .is_some()
+    {
         // The host replaces the previous catalogue when the next view is ready.
         s.page = Page::Conversation;
     }
@@ -313,7 +328,16 @@ pub fn rail(
             .child(el().key("history-divider").w_full().h(1.0).fill(*LINE))
             .child(crate::history::list(s, snap, k).key("sidebar-history"));
     }
-    if offered("agents") || offered("providers") || offered("models") {
+    let settings = [
+        ("agents", "Agents", &AGENT),
+        ("models", "Models", &MODELS),
+        ("providers", "Providers", &CONNECT),
+        ("voice", "Voice", &rune_kit::glyphs::MIC),
+        ("mcp", "MCP servers", &SERVERS),
+        ("skills", "Skills", &SKILLS),
+        ("diagnostics", "Diagnostics", &DIAGNOSTICS),
+    ];
+    if settings.iter().any(|(name, _, _)| offered(name)) {
         if !inline_history {
             bar = bar.child(el().key("configuration-space").grow(1.0));
         }
@@ -331,14 +355,10 @@ pub fn rail(
                     .py(5.0),
             );
         }
-        if offered("agents") {
-            bar = bar.child(host_item("agents", "Agents", &AGENT));
-        }
-        if offered("models") {
-            bar = bar.child(host_item("models", "Models", &MODELS));
-        }
-        if offered("providers") {
-            bar = bar.child(host_item("providers", "Providers", &CONNECT));
+        for (name, label, glyph) in settings {
+            if offered(name) {
+                bar = bar.child(host_item(name, label, glyph));
+            }
         }
     }
     let outer = if hover {

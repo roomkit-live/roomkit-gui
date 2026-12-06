@@ -1,4 +1,5 @@
 //! Shared page layout for the desktop configuration screens.
+pub(crate) mod pages;
 use crate::{
     navigation::{AGENT, CONNECT, MODELS},
     theme::*,
@@ -12,6 +13,10 @@ pub(crate) fn glyph(command: &str) -> Option<&'static Icon> {
         "agents" => Some(&AGENT),
         "providers" => Some(&CONNECT),
         "models" => Some(&MODELS),
+        "voice" => Some(&rune_kit::glyphs::MIC),
+        "mcp" => Some(&crate::navigation::SERVERS),
+        "skills" => Some(&crate::navigation::SKILLS),
+        "diagnostics" => Some(&crate::navigation::DIAGNOSTICS),
         _ => None,
     }
 }

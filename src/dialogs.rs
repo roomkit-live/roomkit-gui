@@ -46,13 +46,21 @@ impl Dialogs {
 
     pub fn blocks_navigation(&self, session: &Session) -> bool {
         !self.hidden
-            && (session.panel().is_some()
-                || session.form().is_some_and(|form| {
-                    self.saved_form.is_some()
-                        || self.form_done
-                        || !form.spec().dismiss.is_empty()
-                        || self.edited()
-                }))
+            && (session.panel().is_some_and(|p| {
+                let spec = p.spec();
+                !(crate::settings::pages::supported(&spec.command)
+                    && (!spec.sections.is_empty()
+                        || spec.actions.iter().any(|c| {
+                            c.setting.as_ref().is_some_and(|entry| {
+                                entry.role == roomkit_tui::protocol::SettingRole::Toolbar
+                            })
+                        })))
+            }) || session.form().is_some_and(|form| {
+                self.saved_form.is_some()
+                    || self.form_done
+                    || !form.spec().dismiss.is_empty()
+                    || self.edited()
+            }))
     }
 
     pub fn active(&self, session: &Session) -> bool {

@@ -132,10 +132,11 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                     || p.entries().iter().any(|c| c.model_library.is_some())
             })
             || s.session.panel().is_some_and(|p| {
-                p.spec()
-                    .actions
-                    .iter()
-                    .any(crate::model_library::navigation)
+                crate::settings::pages::supported(&p.spec().command)
+                    || p.spec()
+                        .actions
+                        .iter()
+                        .any(crate::model_library::navigation)
             }));
     let main = col().grow(1.0).min_w(0.0).h_full();
     let main = if configuring && crate::voice::status(s).is_none() {

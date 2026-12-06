@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Voice, MCP, Skills and Diagnostics have dedicated navigation and responsive settings pages. Structured reports support status indicators and copying the displayed diagnostics.
+
 - Consecutive spoken fragments from the same call share a transcript entry. Dictation uses the same text size as spoken replies.
 - Model catalogues can group source actions, present model lists and show transfer details. Provider forms keep assigned IDs hidden.
 

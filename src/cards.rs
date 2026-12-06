@@ -22,6 +22,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     let generation = s.dialogs.generation;
     if let Some(panel) = s.session.panel() {
         let spec = panel.spec();
+        if let Some(page) = crate::settings::pages::panel(s, spec, k) {
+            return Some(page);
+        }
         if let Some(page) = crate::model_library::panel(spec, generation, k) {
             return Some(page);
         }
@@ -74,6 +77,21 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     } else {
         filter.label("Filter choices").placeholder("Filter choices")
     };
+    if crate::settings::pages::supported(picker.command()) {
+        filter = filter
+            .label("Filter entries")
+            .placeholder("Filter entries…")
+            .leading_icon(k.glyph.search)
+            .clear_button();
+        let shown = shown_choices(s);
+        return crate::settings::pages::picker(
+            s,
+            picker,
+            &shown,
+            filter.build(k).key("choice-filter"),
+            k,
+        );
+    }
     let filter = filter.build(k).key("choice-filter");
     let shown = shown_choices(s);
     if picker.is_search() && picker.command() == "models"
@@ -185,17 +203,24 @@ fn shown_choices(s: &State) -> Vec<Choice> {
     let entries = picker
         .entries()
         .into_iter()
-        .filter(|c| !crate::model_library::navigation(c));
+        .filter(|c| !crate::model_library::navigation(c) && !crate::settings::pages::in_toolbar(c));
     if picker.is_search() {
         return entries.cloned().collect();
     }
     let query = s.dialogs.filter.text.trim().to_lowercase();
-    entries
-        .filter(|c| {
-            c.label.to_lowercase().contains(&query) || c.description.to_lowercase().contains(&query)
-        })
-        .cloned()
-        .collect()
+    let mut entries: Vec<_> = entries
+        .filter(|c| crate::settings::pages::matches(c, &query))
+        .collect();
+    if crate::settings::pages::supported(picker.command()) {
+        // Keyboard navigation follows the same section order as the visible rows.
+        let mut groups = std::collections::BTreeMap::new();
+        entries.sort_by_cached_key(|c| {
+            let next = groups.len();
+            let group = c.setting.as_ref().map_or("", |s| s.group.as_str());
+            *groups.entry(group).or_insert(next)
+        });
+    }
+    entries.into_iter().cloned().collect()
 }
 
 /// The highlight starts over, and a search sends what is typed after a pause.
