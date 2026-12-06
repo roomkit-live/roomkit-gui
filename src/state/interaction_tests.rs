@@ -778,7 +778,7 @@ fn deletion_names_the_conversation_and_confirms_the_selected_duplicate() {
 
 #[test]
 fn history_groups_by_local_activity_and_searches_the_date_and_preview() {
-    use chrono::{Local, TimeZone};
+    use jiff::{Zoned, civil::Date, tz::TimeZone};
     use roomkit_tui::protocol::Choice;
 
     let snap = {
@@ -788,14 +788,14 @@ fn history_groups_by_local_activity_and_searches_the_date_and_preview() {
     };
     let (mut s, _) = state(snap.clone());
     s.page = super::Page::History;
-    let today = Local::now().date_naive();
-    let yesterday = today.pred_opt().unwrap();
-    let local_time = |day: chrono::NaiveDate, hour| {
-        Local
-            .from_local_datetime(&day.and_hms_opt(hour, 15, 0).unwrap())
-            .earliest()
+    let today = Zoned::now().date();
+    let yesterday = today.yesterday().unwrap();
+    let local_time = |day: Date, hour| {
+        day.at(hour, 15, 0, 0)
+            .to_zoned(TimeZone::system())
             .unwrap()
-            .timestamp_millis()
+            .timestamp()
+            .as_millisecond()
     };
     let mut recent = Choice::new("active", "Current work").with_description("Review the changes");
     recent.last_activity_ms = Some(local_time(today, 10));

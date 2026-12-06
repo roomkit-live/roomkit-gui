@@ -4,7 +4,7 @@ use crate::{
     theme::*,
     view::invoke,
 };
-use chrono::{DateTime, Datelike, Local, NaiveDate};
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use roomkit_tui::protocol::{Choice, Item, Snapshot};
 use rune::{El, Icon, ScrollSpec, TextStyle, col, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
@@ -100,15 +100,15 @@ fn close_history(s: &mut State, tx: &mut rune::Tx) {
     }
 }
 
-fn day_label(day: NaiveDate, today: NaiveDate) -> String {
+fn day_label(day: Date, today: Date) -> String {
     if day == today {
         "Today".into()
-    } else if Some(day) == today.pred_opt() {
+    } else if Some(day) == today.yesterday().ok() {
         "Yesterday".into()
     } else if day.year() == today.year() {
-        day.format("%a, %b %-d").to_string()
+        day.strftime("%a, %b %-d").to_string()
     } else {
-        day.format("%b %-d, %Y").to_string()
+        day.strftime("%b %-d, %Y").to_string()
     }
 }
 
@@ -127,15 +127,15 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
         })
         .unwrap_or_default();
     let first_preview: String = first_message.chars().take(150).collect();
-    let today = Local::now().date_naive();
+    let zone = TimeZone::system();
+    let today = Timestamp::now().to_zoned(zone.clone()).date();
     let mut entries: Vec<_> = history
         .entries
         .iter()
         .map(|entry| {
             let date = entry
                 .last_activity_ms
-                .and_then(DateTime::from_timestamp_millis)
-                .map(|utc| utc.with_timezone(&Local));
+                .and_then(|ms| Timestamp::from_millisecond(ms).ok());
             (entry, date)
         })
         .collect();
@@ -145,11 +145,14 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
     let mut rows = col().gap(if page { 4. } else { 2. }).w_full().min_w(0.);
     let mut previous_day = None;
     let mut count = 0;
-    for (choice, date) in entries {
+    for (choice, activity) in entries {
+        let date = activity.map(|stamp| stamp.to_zoned(zone.clone()));
         let active = choice.value == current;
-        let day = date.map(|d| d.date_naive());
+        let day = date.as_ref().map(|d| d.date());
         let heading = day.map_or_else(|| "Date unavailable".into(), |d| day_label(d, today));
-        let timestamp = date.map(|d| d.format("%Y-%m-%d %H:%M %:z").to_string());
+        let timestamp = date
+            .as_ref()
+            .map(|d| d.strftime("%Y-%m-%d %H:%M %:z").to_string());
         let preview = if active
             && choice.last_activity_ms.is_none()
             && choice.description.is_empty()
@@ -186,7 +189,7 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
         } else {
             &choice.label
         };
-        let time = date.map(|d| d.format("%H:%M").to_string());
+        let time = date.as_ref().map(|d| d.strftime("%H:%M").to_string());
         rows = rows.child(entry(
             s,
             snap,

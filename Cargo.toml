@@ -13,7 +13,7 @@ publish = false
 
 [dependencies]
 base64 = "0.23"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jiff = "0.2"
 tempfile = "3"
 roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "6b13eb763477ca364dd8b9ab3df3ea03c5fecbca" }
 # Use Rune's native window, text, image and accessibility features. The
