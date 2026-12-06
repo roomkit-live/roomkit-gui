@@ -237,8 +237,12 @@ impl Directory {
                 generation,
             ));
         let mut item = row()
-            .key(format!("profile-row-{generation}-{}", choice.value))
-            .hover(LIGHT.alpha(0.075))
+            .group_fill(if active {
+                INDIGO.mix(*ACTIVE, 0.82)
+            } else {
+                *SLATE
+            })
+            .group_border(LIGHT.alpha(0.44))
             .w_full()
             .min_w(0.)
             .center_y()
@@ -247,13 +251,19 @@ impl Directory {
         if active {
             item = item.fill(*ACTIVE);
         }
-        item.child(trigger).child(
+        let surface = item.child(trigger).child(
             row()
                 .w(rail)
                 .center_y()
                 .justify_end()
                 .children(actions.into_iter().map(|action| action.w(30.).h(30.))),
-        )
+        );
+        col()
+            .key(format!("profile-row-{generation}-{}", choice.value))
+            .w_full()
+            .min_w(0.)
+            .hover_group_pointer()
+            .child(surface)
     }
 }
 

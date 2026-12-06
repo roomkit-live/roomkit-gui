@@ -91,9 +91,15 @@ fn diagnostics_navigation_and_report_actions_keep_the_host_command_at_both_width
             crate::view::invoke("voice", "settings")
         );
         let panel = PanelSpec::new("summary", "diagnostics", "Diagnostics · Overview", "Report")
-            .with_sections(vec![PanelSection::new(
-                "Recent incident",
-                "The provider refused this request.",
+            .with_sections(vec![PanelSection::from_details(
+                "Storage",
+                vec![
+                    roomkit_tui::protocol::PanelDetail::new(
+                        "Log file",
+                        "/project/logs/diagnostics.jsonl",
+                    )
+                    .mono(),
+                ],
             )])
             .with_actions(vec![
                 Choice::new("checks", "Run local checks").with_setting(
@@ -113,6 +119,18 @@ fn diagnostics_navigation_and_report_actions_keep_the_host_command_at_both_width
             rt.elements()
                 .iter()
                 .any(|e| e.label.as_deref() == Some("Copy diagnostic report"))
+        );
+        let nodes = rt.elements();
+        assert!(
+            nodes
+                .iter()
+                .any(|e| e.role == "description-list" && e.label.as_deref() == Some("Storage"))
+        );
+        assert!(nodes.iter().any(|e| e.role == "term"));
+        assert!(
+            nodes
+                .iter()
+                .any(|e| e.text.as_deref() == Some("/project/logs/diagnostics.jsonl"))
         );
         press_label(&mut rt, "Run local checks");
         assert_eq!(

@@ -11,7 +11,8 @@ use std::{
 type Response = Receiver<Result<Vec<Choice>, String>>;
 
 /// Nonblocking project catalogue read. The argument is the current conversation ID.
-/// Entries are in display order, and their opaque values are the host's resume arguments.
+/// Entries may include the current room. Dated entries sort by last activity;
+/// others retain host order. Opaque values are the host's resume arguments.
 pub type HistoryLoader = Box<dyn Fn(&str) -> Response + Send>;
 
 pub(crate) struct History {
@@ -123,7 +124,7 @@ impl History {
         self.refresh();
     }
 
-    fn refresh(&mut self) {
+    pub(crate) fn refresh(&mut self) {
         if self.pending.is_none()
             && let Some(room) = &self.room
         {

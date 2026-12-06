@@ -4,7 +4,8 @@ use crate::{
     theme::*,
     view::invoke,
 };
-use roomkit_tui::protocol::{Item, Snapshot};
+use chrono::{DateTime, Datelike, Local, NaiveDate};
+use roomkit_tui::protocol::{Choice, Item, Snapshot};
 use rune::{El, Icon, ScrollSpec, TextStyle, col, row, text};
 use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
 
@@ -18,7 +19,7 @@ pub fn offered(s: &State, snap: &Snapshot) -> bool {
     s.history.is_some() && snap.commands.iter().any(|c| c.name == "resume")
 }
 
-pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
+pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
     let Some(history) = &s.history else {
         return col();
     };
@@ -33,6 +34,37 @@ pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
             }
         })
         .build(k);
+    let search = TextInput::new(&s.history_filter)
+        .width(None)
+        .label("Search conversations")
+        .placeholder("Search conversations…")
+        .leading_icon(k.glyph.search)
+        .clear_button()
+        .on_edit(|s: &mut State| &mut s.history_filter)
+        .build(k)
+        .key("history-search")
+        .disabled(s.navigation_locked());
+    let rows = matching_rows(s, snap, history, page, k);
+    if page {
+        let close = crate::settings::close_button(k)
+            .label("Back to conversation")
+            .help("Back to conversation")
+            .on_press_tx(close_history)
+            .build(k);
+        return crate::settings::page(
+            crate::settings::Header {
+                title: "Conversations",
+                subtitle: "",
+                glyph: &crate::navigation::HISTORY,
+            },
+            row().center_y().gap(4.).child(refresh).child(close),
+            Some(search),
+            rows.padding(16.),
+            "history-scroll".into(),
+            k,
+        )
+        .on_escape(close_history);
+    }
     let header = row()
         .w_full()
         .center_y()
@@ -43,15 +75,7 @@ pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 .grow(1.0),
         )
         .child(refresh);
-    let search = TextInput::new(&s.history_filter)
-        .width(None)
-        .label("Search conversations")
-        .placeholder("Search conversations")
-        .on_edit(|s: &mut State| &mut s.history_filter)
-        .build(k)
-        .key("history-search")
-        .disabled(s.navigation_locked());
-    let rows = matching_rows(s, snap, history, k);
+
     col()
         .w_full()
         .min_h(0.0)
@@ -69,38 +93,115 @@ pub fn list(s: &State, snap: &Snapshot, k: &Kit) -> El {
         )
 }
 
-fn matching_rows(s: &State, snap: &Snapshot, history: &History, k: &Kit) -> El {
+fn close_history(s: &mut State, tx: &mut rune::Tx) {
+    if s.page == Page::History && !s.navigation_locked() {
+        s.page = Page::Conversation;
+        tx.focus_when_shown("composer", false);
+    }
+}
+
+fn day_label(day: NaiveDate, today: NaiveDate) -> String {
+    if day == today {
+        "Today".into()
+    } else if Some(day) == today.pred_opt() {
+        "Yesterday".into()
+    } else if day.year() == today.year() {
+        day.format("%a, %b %-d").to_string()
+    } else {
+        day.format("%b %-d, %Y").to_string()
+    }
+}
+
+fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &Kit) -> El {
     let query = s.history_filter.text.trim().to_lowercase();
-    let matches = |v: &str| v.to_lowercase().contains(&query);
-    let mut rows = col().gap(2.0).w_full();
+    let matches = |v: &str| query.is_empty() || v.to_lowercase().contains(&query);
     let current = snap.conversation.as_str();
+    let first_message = snap
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Message(m) if Some(&m.actor) == snap.local_actor.as_ref() => {
+                Some(m.text.as_str())
+            }
+            _ => None,
+        })
+        .unwrap_or_default();
+    let first_preview: String = first_message.chars().take(150).collect();
+    let today = Local::now().date_naive();
+    let mut entries: Vec<_> = history
+        .entries
+        .iter()
+        .map(|entry| {
+            let date = entry
+                .last_activity_ms
+                .and_then(DateTime::from_timestamp_millis)
+                .map(|utc| utc.with_timezone(&Local));
+            (entry, date)
+        })
+        .collect();
+    // Stable sorting preserves the host's order among undated entries and equal timestamps.
+    entries.sort_by_key(|(_, date)| std::cmp::Reverse(*date));
+    let has_dates = entries.first().is_some_and(|(_, date)| date.is_some());
+    let mut rows = col().gap(if page { 4. } else { 2. }).w_full().min_w(0.);
+    let mut previous_day = None;
     let mut count = 0;
-    for c in &history.entries {
-        let active = c.value == current;
-        let preview_matches = active
-            && !query.is_empty()
-            && snap
-                .items
-                .iter()
-                .find_map(|item| match item {
-                    Item::Message(m) if Some(&m.actor) == snap.local_actor.as_ref() => {
-                        Some(&m.text)
-                    }
-                    _ => None,
-                })
-                .is_some_and(|value| matches(value));
-        if matches(&c.label) || matches(&c.value) || matches(&c.description) || preview_matches {
-            rows = rows.child(entry(
-                s,
-                snap,
-                &c.value,
-                &c.label,
-                &c.description,
-                active,
-                k,
-            ));
-            count += 1;
+    for (choice, date) in entries {
+        let active = choice.value == current;
+        let day = date.map(|d| d.date_naive());
+        let heading = day.map_or_else(|| "Date unavailable".into(), |d| day_label(d, today));
+        let timestamp = date.map(|d| d.format("%Y-%m-%d %H:%M %:z").to_string());
+        let preview = if active
+            && choice.last_activity_ms.is_none()
+            && choice.description.is_empty()
+            && !first_preview.starts_with(&choice.label)
+        {
+            &first_preview
+        } else {
+            &choice.description
+        };
+        if !(matches(&choice.label)
+            || matches(&choice.value)
+            || matches(preview)
+            || (active && matches(first_message))
+            || timestamp
+                .as_ref()
+                .is_some_and(|value| matches(value) || matches(&heading)))
+        {
+            continue;
         }
+        if has_dates && (count == 0 || day != previous_day) {
+            rows = rows.child(
+                text(heading)
+                    .role("heading")
+                    .font(TextStyle::new(12., 600.))
+                    .color(*MUTED)
+                    .px(8.)
+                    .pt(if count == 0 { 2. } else { 12. })
+                    .pb(3.),
+            );
+        }
+        previous_day = day;
+        let label = if choice.label.is_empty() || choice.label == choice.value {
+            "Untitled conversation"
+        } else {
+            &choice.label
+        };
+        let time = date.map(|d| d.format("%H:%M").to_string());
+        rows = rows.child(entry(
+            s,
+            snap,
+            HistoryRow {
+                choice,
+                label,
+                preview,
+                time,
+                timestamp,
+                page,
+                active,
+            },
+            k,
+        ));
+        count += 1;
     }
     if let Some(reason) = &history.error {
         rows = rows.child(caption(reason));
@@ -120,48 +221,89 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, k: &Kit) -> El {
     rows
 }
 
-fn entry(
-    s: &State,
-    snap: &Snapshot,
-    id: &str,
-    label: &str,
-    detail: &str,
-    current: bool,
-    k: &Kit,
-) -> El {
+struct HistoryRow<'a> {
+    choice: &'a Choice,
+    label: &'a str,
+    preview: &'a str,
+    time: Option<String>,
+    timestamp: Option<String>,
+    page: bool,
+    active: bool,
+}
+
+fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
+    let HistoryRow {
+        choice,
+        label,
+        preview,
+        time,
+        timestamp,
+        page,
+        active: current,
+    } = record;
+    let id = &choice.value;
     let room = snap.conversation.clone();
-    let target = id.to_owned();
+    let target = id.clone();
     let disabled = s.navigation_locked() || (!current && !s.can_switch());
-    let line = row()
+    let mut name = col().min_w(0.).grow(1.).gap(3.).child(
+        text(label)
+            .truncate()
+            .font(TextStyle::new(if page { 15. } else { 13. }, 600.))
+            .color(if current { *LIGHT } else { *INK }),
+    );
+    if page && !preview.is_empty() {
+        name = name.child(text(preview).font(k.ty.ui).truncate().color(*MUTED));
+    }
+    let mut line = row()
         .w_full()
-        .min_w(0.0)
-        .h(32.0)
-        .px(9.0)
-        .radius(6.0)
-        .center_y()
-        .child(
-            text(label)
-                .grow(1.0)
-                .min_w(0.0)
-                .truncate()
-                .font(TextStyle::new(13.0, if current { 600.0 } else { 450.0 }))
-                .color(if current { *LIGHT } else { *INK })
+        .min_w(0.)
+        .min_h(if page { 54. } else { 34. })
+        .px(if page { 12. } else { 8. })
+        .py(5.)
+        .gap(8.)
+        .center_y();
+    if page {
+        line = line.child(
+            rune::icon(&crate::navigation::CHAT, 18.)
+                .color(if current { *LIGHT } else { *MUTED })
                 .a11y_hidden(),
         );
+    }
+    line = line.child(name.a11y_hidden());
+    if current && page {
+        line = line.child(
+            text("Current")
+                .font(k.ty.text_xsmall)
+                .color(*LIGHT)
+                .a11y_hidden(),
+        );
+    }
+    if let Some(time) = time {
+        line = line.child(
+            text(time)
+                .font(k.ty.text_xsmall)
+                .color(*MUTED)
+                .a11y_hidden(),
+        );
+    }
+    let mut detail = Vec::new();
+    if current {
+        detail.push("Current conversation");
+    }
+    if let Some(timestamp) = timestamp.as_deref() {
+        detail.push(timestamp);
+    }
+    if !preview.is_empty() {
+        detail.push(preview);
+    }
+    let detail = detail.join(" · ");
     let select = k
-        .interactive(if current {
-            line.fill(*ACTIVE).current(rune::Current::Page)
-        } else {
-            line
-        })
+        .interactive(line)
+        .hover(rune::Color::TRANSPARENT)
         .key(format!("history-{id}"))
         .role("button")
         .label(label)
-        .description(if current {
-            format!("Current conversation · {detail}")
-        } else {
-            detail.to_owned()
-        })
+        .description(&detail)
         .help(if detail.is_empty() {
             label.to_owned()
         } else {
@@ -191,14 +333,43 @@ fn entry(
                 s.switch(invoke("resume", &target));
             }
         });
-    if s.prepare_removal.is_none() {
-        return select;
+    let select = if current {
+        select.current(rune::Current::Page)
+    } else {
+        select
+    };
+    let mut surface = row()
+        .w_full()
+        .min_w(0.)
+        .center_y()
+        .gap(2.)
+        .pr(4.)
+        .radius(6.)
+        .fill(if current {
+            *ACTIVE
+        } else if page {
+            *RAIL
+        } else {
+            rune::Color::TRANSPARENT
+        })
+        .group_fill(if current {
+            ACTIVE.mix(*INDIGO, 0.18)
+        } else {
+            *SLATE
+        });
+    if page {
+        surface = surface
+            .border(1., if current { *INDIGO } else { *LINE })
+            .group_border(*MUTED);
     }
-    row()
+    surface = surface.child(select.grow(1.).min_w(0.));
+    if s.prepare_removal.is_some() {
+        surface = surface.child(crate::removal::trigger(s, &snap.conversation, id, label, k));
+    }
+    col()
         .key(format!("conversation-{id}"))
         .w_full()
-        .center_y()
-        .gap(2.0)
-        .child(select.grow(1.0).min_w(0.0))
-        .child(crate::removal::trigger(s, &snap.conversation, id, label, k))
+        .min_w(0.)
+        .hover_group_pointer()
+        .child(surface)
 }

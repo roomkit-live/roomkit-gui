@@ -777,6 +777,84 @@ fn deletion_names_the_conversation_and_confirms_the_selected_duplicate() {
 }
 
 #[test]
+fn history_groups_by_local_activity_and_searches_the_date_and_preview() {
+    use chrono::{Local, TimeZone};
+    use roomkit_tui::protocol::Choice;
+
+    let snap = {
+        let mut snap = Snapshot::new("active", "Current work", Actor::new("agent", "Agent"));
+        snap.commands.push(CommandSpec::new("resume", "Resume"));
+        snap
+    };
+    let (mut s, _) = state(snap.clone());
+    s.page = super::Page::History;
+    let today = Local::now().date_naive();
+    let yesterday = today.pred_opt().unwrap();
+    let local_time = |day: chrono::NaiveDate, hour| {
+        Local
+            .from_local_datetime(&day.and_hms_opt(hour, 15, 0).unwrap())
+            .earliest()
+            .unwrap()
+            .timestamp_millis()
+    };
+    let mut recent = Choice::new("active", "Current work").with_description("Review the changes");
+    recent.last_activity_ms = Some(local_time(today, 10));
+    let mut older = Choice::new("second", "Current work").with_description("Read the logs");
+    older.last_activity_ms = Some(local_time(yesterday, 9));
+    let mut history = crate::history::History::new(Box::new(move |_| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Ok(vec![
+            Choice::new("legacy", "Old record"),
+            older.clone(),
+            recent.clone(),
+        ]))
+        .unwrap();
+        rx
+    }));
+    history.poll(Some(&snap));
+    s.history = Some(history);
+    let mut rt = Runtime::new(s, crate::view::window, (720., 700.), Env::new(true, 1.));
+    rt.frame(0.);
+    let positions = |rt: &Runtime<State>, values: &[&str]| {
+        values
+            .iter()
+            .map(|text| {
+                rt.elements()
+                    .into_iter()
+                    .find(|e| e.text.as_deref() == Some(text))
+                    .unwrap()
+                    .target[1]
+            })
+            .collect::<Vec<_>>()
+    };
+    let order = positions(
+        &rt,
+        &[
+            "Today",
+            "10:15",
+            "Yesterday",
+            "09:15",
+            "Date unavailable",
+            "Old record",
+        ],
+    );
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Current"))
+    );
+    for query in ["Read the logs".to_owned(), yesterday.to_string()] {
+        rt.state.history_filter.replace_text(&query);
+        rt.invalidate();
+        rt.frame(0.);
+        assert!(rt.find("history-second").is_some());
+        assert!(rt.find("history-active").is_none());
+        assert!(rt.find("history-legacy").is_none());
+    }
+}
+
+#[test]
 fn sidebar_modes_keep_history_reachable_and_hover_keeps_the_conversation_in_place() {
     let mut snap = Snapshot::new("room", "Project", Actor::new("agent", "Agent"));
     snap.commands.push(CommandSpec::new("resume", "Resume"));

@@ -4,7 +4,7 @@ use crate::{
     view::{body, button, heading, invoke},
 };
 use roomkit_tui::protocol::{ConversationId, Event, RequestId};
-use rune::{El, Icon, col, row};
+use rune::{Color, El, col, icon, row};
 use rune_kit::{IconButton, IconButtonVariant, Kit};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -29,12 +29,6 @@ pub(crate) struct Removal {
     phase: Phase,
 }
 
-static TRASH: Icon = Icon {
-    name: "roomkit-delete",
-    view: 24.0,
-    body: r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
 pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str, k: &Kit) -> El {
     let label = match label.trim() {
         "" => "Untitled conversation",
@@ -42,7 +36,13 @@ pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str,
         value => value,
     };
     let (origin, target, name) = (origin.clone(), id.to_owned(), label.to_owned());
-    IconButton::new(&TRASH)
+    let glyph = icon(&crate::navigation::TRASH, 16.).color(*crate::theme::MUTED);
+    let glyph = if s.can_switch() {
+        glyph.group_color(k.c.danger.fg)
+    } else {
+        glyph
+    };
+    IconButton::from_el(glyph)
         .variant(IconButtonVariant::GhostMuted)
         .label(format!("Delete {label}"))
         .help("Delete conversation")
@@ -72,6 +72,9 @@ pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str,
             }
         })
         .build(k)
+        .hover_group_pointer()
+        .hover(Color::TRANSPARENT)
+        .press(Color::TRANSPARENT)
 }
 
 pub(crate) fn sheet_for(s: &State, k: &Kit) -> Option<El> {

@@ -3,8 +3,8 @@ use crate::state::State;
 use crate::theme::{INK, LINE, MUTED, NAVY, caption, list_row, primary};
 use crate::view::{body, markdown, sheet};
 use roomkit_tui::protocol::{Choice, Command, FieldKind, FormField, FormSpec, FormValues};
-use rune::{El, TextEdit, TextStyle, col, icon, row, text};
-use rune_kit::{Kit, TextArea, TextInput};
+use rune::{El, TextEdit, col, icon, row, text};
+use rune_kit::{Field, Kit, TextArea, TextInput};
 
 mod agent;
 pub(crate) mod models;
@@ -215,40 +215,50 @@ fn field_view(
         field.label.clone()
     };
     let generation = s.dialogs.generation;
+    let error = s
+        .dialogs
+        .validate_fields
+        .then(|| field_error(field, edit))
+        .flatten();
     let input = match &field.kind {
         FieldKind::Choice { choices } => choice_field(s, choices, &label, index, k),
         FieldKind::Multiline => TextArea::new(edit)
             .width(None)
             .label(&label)
+            .invalid(error.is_some())
             .rows(3)
             .on_edit(move |s: &mut State| field_edit(s, generation, index))
             .build(k),
         FieldKind::Secret => TextInput::new(edit)
             .width(None)
             .label(&label)
+            .invalid(error.is_some())
             .secure()
             .on_edit(move |s: &mut State| field_edit(s, generation, index))
             .build(k),
         _ => TextInput::new(edit)
+            .invalid(error.is_some())
             .width(None)
             .label(&label)
             .on_edit(move |s: &mut State| field_edit(s, generation, index))
             .build(k),
     };
-    let mut field_box = col()
-        .w_full()
-        .gap(6.0)
-        .child(
-            text(label)
-                .font(TextStyle::new(14.0, 600.0))
-                .color(*INK)
-                .wrap(),
-        )
-        .child(input);
+    let mut field_box = Field::new().label(label).control(input).error_opt(error);
     if !help.is_empty() {
-        field_box = field_box.child(caption(help));
+        field_box = field_box.suffix(help);
     }
-    field_box
+    field_box.build(k)
+}
+
+fn field_error(field: &FormField, edit: &TextEdit) -> Option<String> {
+    let limit = roomkit_tui::protocol::limits::MAX_FORM_VALUE_BYTES;
+    if field.required && edit.text.trim().is_empty() {
+        Some(format!("{} is required.", field.label))
+    } else if edit.text.len() > limit {
+        Some(format!("Shorten this value to {limit} bytes or fewer."))
+    } else {
+        None
+    }
 }
 
 fn choice_field(s: &State, choices: &[Choice], label: &str, index: usize, k: &Kit) -> El {
@@ -345,15 +355,13 @@ fn save_form(s: &mut State) {
     let Some(form) = s.session.form().map(|f| f.spec()) else {
         return;
     };
+    s.dialogs.validate_fields = true;
     let mut values = FormValues::new();
     for (field, edit) in form.fields.iter().zip(&s.dialogs.edits) {
-        if (field.required && edit.text.trim().is_empty())
-            || edit.text.len() > roomkit_tui::protocol::limits::MAX_FORM_VALUE_BYTES
-        {
+        if field_error(field, edit).is_some() {
             if agent::is_profile(s, form) {
                 s.dialogs.agent_tab = AgentTab::for_field(&field.name);
             }
-            s.error = format!("Check the value of {}.", field.label);
             return;
         }
         values.insert(&field.name, &edit.text);

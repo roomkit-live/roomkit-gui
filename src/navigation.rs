@@ -17,7 +17,7 @@ const fn glyph(name: &'static str, body: &'static str) -> Icon {
         body,
     }
 }
-static CHAT: Icon = glyph(
+pub(crate) static CHAT: Icon = glyph(
     "roomkit-chat",
     r#"<path d="M4 4.5h16v12H9l-5 4zM8 9h8M8 12h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>"#,
 );
@@ -145,6 +145,9 @@ fn toggle_history(s: &mut State, tx: &mut Tx) {
     s.page = if s.page == Page::History {
         Page::Conversation
     } else {
+        if let Some(history) = &mut s.history {
+            history.refresh();
+        }
         Page::History
     };
     tx.focus_when_shown(
@@ -333,7 +336,7 @@ pub fn rail(
     if inline_history {
         bar = bar
             .child(el().key("history-divider").w_full().h(1.0).fill(*LINE))
-            .child(crate::history::list(s, snap, k).key("sidebar-history"));
+            .child(crate::history::list(s, snap, false, k).key("sidebar-history"));
     }
     let settings = [
         ("agents", "Agents", &AGENT),

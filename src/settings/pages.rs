@@ -9,7 +9,7 @@ use roomkit_tui::{
     ChoicePicker,
     protocol::{Choice, PanelSpec, SettingRole, SidebarTone},
 };
-use rune_kit::{Button, ButtonVariant, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, DescriptionList, DescriptionListLayout, TextInput, glyphs};
 
 pub(crate) fn supported(command: &str) -> bool {
     matches!(command, "voice" | "skills" | "mcp" | "diagnostics")
@@ -240,7 +240,7 @@ pub(crate) fn picker(
     )
 }
 
-pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
+pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option<El> {
     let command = p.command.as_str();
     let glyph = glyph(command)?;
     let generation = s.dialogs.generation;
@@ -302,14 +302,32 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
                     .color(*INK)
                     .wrap_anywhere(),
             );
+        let value = if section.details.is_empty() {
+            body(&section.body)
+                .font(k.ty.body)
+                .wrap_anywhere()
+                .selectable(true)
+        } else {
+            let mut list = DescriptionList::new()
+                .label(&section.title)
+                .dividers(true)
+                .layout(if columns == 1 {
+                    DescriptionListLayout::Stacked
+                } else {
+                    DescriptionListLayout::Horizontal
+                });
+            for detail in &section.details {
+                list = if detail.monospace {
+                    list.item_mono(&detail.label, &detail.value)
+                } else {
+                    list.item(&detail.label, &detail.value)
+                };
+            }
+            list.build(k)
+        };
         content = content.child(group(
             "",
-            col()
-                .w_full()
-                .min_w(0.)
-                .gap(8.)
-                .child(heading)
-                .child(body(&section.body).font(k.ty.body).wrap_anywhere()),
+            col().w_full().min_w(0.).gap(8.).child(heading).child(value),
         ));
     }
     let dismiss = close_action(command, cancel, generation);

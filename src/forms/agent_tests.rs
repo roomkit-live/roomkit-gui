@@ -102,7 +102,20 @@ fn validation_reveals_the_missing_field_and_cancel_discards_tool_changes() {
     click(&mut rt, "agent-tool-read");
     save(&mut rt);
     assert_eq!(rt.state.dialogs.agent_tab, AgentTab::Model);
-    assert!(rt.state.error.contains("Model"));
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Model is required."))
+    );
+    assert!(rt.state.error.is_empty());
+    rt.state.dialogs.edits[1].replace_text("qwen");
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(
+        !rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Model is required."))
+    );
     rt.key(KeyEvent {
         key: Key::Escape,
         mods: Default::default(),

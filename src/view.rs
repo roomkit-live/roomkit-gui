@@ -136,7 +136,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                         .any(crate::model_library::navigation)
             }));
     let main = col().grow(1.0).min_w(0.0).h_full();
-    let main = if configuring && crate::voice::status(s).is_none() {
+    let main = if (configuring || show_history) && crate::voice::status(s).is_none() {
         main
     } else {
         main.child(band)
@@ -169,7 +169,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     } else if let Some(dialog) = crate::removal::sheet_for(s, k) {
         dialog
     } else if show_history {
-        crate::history::list(s, snap, k).padding(16.0)
+        crate::history::list(s, snap, true, k)
     } else if s.page == Page::Modes
         && let Some(mode) = &snap.mode
     {

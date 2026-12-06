@@ -20,6 +20,7 @@ pub(crate) struct Dialogs {
     pub waiting_question: Option<RequestId>,
     pub saved_form: Option<RequestId>,
     pub form_done: bool,
+    pub validate_fields: bool,
     pub stale: TextEdit,
 }
 
@@ -135,6 +136,7 @@ impl Dialogs {
             self.generation = self.generation.wrapping_add(1);
             self.hidden = false;
             self.form_done = false;
+            self.validate_fields = false;
             self.saved_form = None;
             self.filter = match event {
                 Event::Search { search, .. } => TextEdit::new(search.query.clone()),
