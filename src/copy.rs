@@ -4,7 +4,7 @@ use rune::{El, LiveRegion, col, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, Markdown};
 use std::time::{Duration, Instant};
 
-pub(crate) fn button(label: &'static str, source: String, k: &Kit) -> El {
+pub(crate) fn button(label: &str, source: String, k: &Kit) -> El {
     IconButton::new(k.glyph.copy)
         .variant(IconButtonVariant::GhostMuted)
         .control_size(ControlSize::Small)

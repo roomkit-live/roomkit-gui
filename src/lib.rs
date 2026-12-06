@@ -10,6 +10,7 @@ mod menus;
 mod model_library;
 mod navigation;
 mod notification;
+mod processes;
 mod questions;
 mod removal;
 mod settings;

@@ -25,6 +25,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         if let Some(page) = crate::model_library::panel(spec, generation, k) {
             return Some(page);
         }
+        if let Some(page) = crate::processes::detail(spec, generation, columns, k) {
+            return Some(page);
+        }
         if let Some(page) = crate::settings::pages::panel(s, spec, columns, k) {
             return Some(page);
         }

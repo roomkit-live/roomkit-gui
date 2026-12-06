@@ -275,3 +275,66 @@ fn settings_headers_align_titles_subtitles_and_close_at_both_widths() {
         );
     }
 }
+
+#[test]
+fn process_output_refreshes_in_place_and_uses_the_current_host_actions() {
+    use roomkit_tui::protocol::PanelDetail;
+    for width in [520., 1240.] {
+        let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+        snap.commands
+            .push(CommandSpec::new("processes", "Processes"));
+        let (mut s, host) = state(snap);
+        let spec = |output: &str| {
+            let command = PanelSection::from_details(
+                "Command",
+                vec![PanelDetail::new("Command", "cargo test").mono()],
+            );
+            let facts =
+                PanelSection::from_details("Execution", vec![PanelDetail::new("Agent", "Build")]);
+            let mut streams = PanelSection::new("Output", "Following latest output");
+            streams
+                .details
+                .push(PanelDetail::new("stdout", output).mono());
+            PanelSpec::new("job", "processes", "Process details · Running", "")
+                .with_sections(vec![command, facts, streams])
+                .with_actions(vec![
+                    Choice::new("job:stop", "Stop process").with_setting(
+                        "",
+                        SettingRole::Destructive,
+                        "",
+                    ),
+                    Choice::new("job:list", "Back to running processes").with_setting(
+                        "",
+                        SettingRole::Back,
+                        "",
+                    ),
+                ])
+                .with_dismiss("job:dismiss")
+        };
+        s.apply(Event::Panel {
+            conversation: "room".into(),
+            panel: spec("Building…"),
+        });
+        let mut rt = Runtime::new(s, crate::view::window, (width, 780.), Env::new(true, 1.));
+        let clipboard = rune::clipboard::memory();
+        rt.use_clipboard(&clipboard);
+        rt.frame(0.);
+        let generation = rt.state.dialogs.generation;
+        rt.state.apply(Event::PanelUpdated {
+            conversation: "room".into(),
+            panel: spec("Built.\n"),
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        assert_eq!(generation, rt.state.dialogs.generation);
+        press_label(&mut rt, "Copy stdout");
+        assert_eq!(&*clipboard.text().unwrap(), "Built.\n");
+        press_label(&mut rt, "Copy command");
+        assert_eq!(&*clipboard.text().unwrap(), "cargo test");
+        press_label(&mut rt, "Stop process");
+        assert_eq!(
+            host.try_recv().unwrap().command,
+            crate::view::invoke("processes", "job:stop")
+        );
+    }
+}

@@ -77,7 +77,11 @@ fn directory(
         }
         if !status.is_empty() {
             let (ink, background) = match (command, status) {
-                ("executors", "Online") => (k.c.success.fg, k.c.success.fg.alpha(0.14)),
+                ("executors", "Online") | ("processes", "Completed") => {
+                    (k.c.success.fg, k.c.success.fg.alpha(0.14))
+                }
+                ("processes", "Failed" | "Timed out") => (k.c.danger.fg, k.c.danger.fg.alpha(0.14)),
+                ("processes", "Stopped" | "Finished") => (*MUTED, *SLATE),
                 ("executors", "Busy") => (k.c.warning.fg, k.c.warning.fg.alpha(0.14)),
                 ("executors", "Offline") => (*MUTED, *SLATE),
                 _ => (*LIGHT, *ACTIVE),
@@ -280,7 +284,10 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option
     let mut content = col().w_full().min_w(0.).padding(16.).gap(14.);
     if let Some(title) = &p.empty_title {
         content = content.child(empty_state(glyph, title, &p.body));
-    } else if p.sections.is_empty() && !p.body.is_empty() {
+    } else if p.sections.is_empty()
+        && !p.body.is_empty()
+        && !(command == "processes" && p.actions.iter().any(|c| c.setting.is_some()))
+    {
         content = content.child(body(&p.body).wrap_anywhere());
     }
     let mut entries = (count > 0).then(|| {

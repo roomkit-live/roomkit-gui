@@ -17,6 +17,7 @@ pub(crate) fn glyph(command: &str) -> Option<&'static Icon> {
         "mcp" => Some(&crate::navigation::SERVERS),
         "executors" => Some(&crate::navigation::EXECUTORS),
         "skills" => Some(&crate::navigation::SKILLS),
+        "processes" => Some(&crate::navigation::COMMAND),
         "diagnostics" => Some(&crate::navigation::DIAGNOSTICS),
         _ => None,
     }
