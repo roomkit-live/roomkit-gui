@@ -113,7 +113,8 @@ pub(super) fn menu(s: &State, compact: bool, k: &Kit, layer: &mut Vec<El>) -> El
         menu = menu.item(MenuItem::new(label).checked(s.rail.mode == mode).on_select(
             move |s: &mut State| {
                 if let Err(error) = s.rail.select(mode, value) {
-                    s.error = format!("Could not save sidebar layout: {error}");
+                    s.session
+                        .report_error(format!("Could not save sidebar layout: {error}"));
                 }
             },
         ));
@@ -153,7 +154,7 @@ mod tests {
                         rune::el()
                             .w_full()
                             .h_full()
-                            .on_press(|s: &mut State| s.error = "covered workspace".into()),
+                            .on_press(|s: &mut State| s.session.report_error("covered workspace")),
                     )
                     .child(rail.pin(Some(0.), Some(0.), None, Some(0.)))
             },
@@ -171,7 +172,7 @@ mod tests {
         rt.pointer_down(200., 350.);
         rt.pointer_up(200., 350.);
         rt.frame(0.);
-        assert!(rt.state.error.is_empty());
+        assert!(rt.state.session.error().is_none());
     }
 
     #[test]

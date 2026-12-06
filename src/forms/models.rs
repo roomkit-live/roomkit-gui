@@ -54,7 +54,7 @@ pub(crate) fn lookup(s: &mut State) -> bool {
         provider,
         request: request.map(|r| (r, search)),
         error: if request.is_none() {
-            s.error.clone()
+            s.session.error().unwrap_or_default().to_owned()
         } else {
             String::new()
         },

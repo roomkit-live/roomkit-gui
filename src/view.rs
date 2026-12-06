@@ -56,11 +56,13 @@ pub(crate) fn render_markdown(md: Markdown, k: &Kit) -> El {
         .on_link_tx(|s: &mut State, url, tx| {
             let result = tx.open_url_then(url, |s: &mut State, result, _| {
                 if result.is_err() {
-                    s.error = "Could not open the link. Use Copy Link to open it manually.".into();
+                    s.session.report_error(
+                        "Could not open the link. Use Copy Link to open it manually.",
+                    );
                 }
             });
             if result.is_err() {
-                s.error = "This link cannot be opened.".into();
+                s.session.report_error("This link cannot be opened.");
             }
         })
         .wrap_anywhere(true)
@@ -79,14 +81,22 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     let workspace_width = width - reserved;
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
+    let shell = shell.on_key_preview(|s: &mut State, key, tx| {
+        if key.key == rune::Key::Escape {
+            if tx.key_repeat() {
+                return true;
+            }
+            if s.session.error().is_some() {
+                s.session.dismiss_notice();
+                return true;
+            }
+        }
+        crate::voice::shortcut(s, key, tx)
+    });
     let Some(snap) = s.session.snapshot() else {
-        return shell
-            .padding(24.0)
-            .child(body(if s.session.notice().is_empty() {
-                "Opening conversation…"
-            } else {
-                s.session.notice()
-            }));
+        let opening = crate::notification::banner(s, height, k)
+            .unwrap_or_else(|| body("Opening conversation…"));
+        return shell.padding(16.).child(opening);
     };
     let show_history =
         s.page == Page::History && s.rail.reserves_icons(width) && crate::history::offered(s, snap);
@@ -194,25 +204,6 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         };
         conversation(s, snap, k, workspace_width - pane_width)
     };
-    let notice = if s.error.is_empty() {
-        s.session.notice()
-    } else {
-        &s.error
-    };
-    if !notice.is_empty() {
-        let banner = col()
-            .w_full()
-            .min_w(0.0)
-            .px(24.0)
-            .py(4.0)
-            .child(body(notice).w_full().min_w(0.0).wrap_anywhere());
-        space = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .min_h(0.0)
-            .child(banner)
-            .child(space);
-    }
     if let Some(pane) = details {
         space = if width >= 1000.0 {
             row().w_full().grow(1.0).min_h(0.0).child(space).child(pane)
@@ -222,7 +213,11 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     }
     let mut layer = Vec::new();
     let rail = navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer);
-    let main = main.key("workspace").child(space);
+    let mut main = main.key("workspace");
+    if let Some(notification) = crate::notification::banner(s, height, k) {
+        main = main.child(notification);
+    }
+    let main = main.child(space.min_h(0.).grow(1.));
     let mut shell = if s.rail.overlay() {
         shell
             .child(rune::el().key("rail-space").w(reserved).min_w(reserved))
@@ -234,7 +229,6 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     for el in layer {
         shell = shell.child(el);
     }
-    let shell = shell.on_key_preview(crate::voice::shortcut);
     if s.copied_until.is_some() {
         shell.child(
             row()

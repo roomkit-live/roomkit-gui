@@ -38,7 +38,6 @@ pub(crate) struct State {
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
     pub(crate) drafts: BTreeMap<ConversationId, (String, bool)>,
-    pub error: String,
     pub copied_until: Option<Instant>,
     pub dialogs: Dialogs,
     pub closing: bool,
@@ -80,7 +79,6 @@ impl Default for State {
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
             drafts: BTreeMap::new(),
-            error: String::new(),
             copied_until: None,
             dialogs: Dialogs::new(),
             closing: false,
@@ -267,7 +265,7 @@ impl State {
             self.session.set_draft(draft);
         }
         self.submitted = None;
-        self.error.clear();
+
         self.library_after_save = None;
         self.page = Page::Conversation;
         self.visible_items = 64;
@@ -295,15 +293,15 @@ impl State {
         let request = match self.session.request(command) {
             Ok(request) => request,
             Err(error) => {
-                self.error = error.to_string();
+                self.session.report_error(error.to_string());
                 return None;
             }
         };
         if let Err(error) = self.client.as_ref()?.try_send(request.clone()) {
-            self.error = error.to_string();
+            self.session.report_error(error.to_string());
             return None;
         }
-        self.error.clear();
+
         self.session.sent(&request);
         Some(request.id)
     }
@@ -335,7 +333,8 @@ impl State {
             return;
         }
         if self.edit.text.len() > roomkit_tui::protocol::limits::MAX_TEXT_BYTES {
-            self.error = "Message exceeds the 64 KiB limit.".into();
+            self.session
+                .report_error("Message exceeds the 64 KiB limit.");
             return;
         }
         let input = self.session.input_command();
@@ -351,7 +350,7 @@ impl State {
         }
         match input {
             Ok(command) => self.submit_command(command),
-            Err(error) => self.error = error.to_string(),
+            Err(error) => self.session.report_error(error.to_string()),
         }
     }
 
@@ -446,7 +445,7 @@ mod tests {
         });
         s.edit = TextEdit::new("retry");
         s.submit();
-        assert!(!s.error.is_empty());
+        assert!(s.session.error().is_some());
         assert_eq!(s.edit.text, "retry");
         host.try_recv().unwrap();
         s.submit();

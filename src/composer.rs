@@ -453,7 +453,8 @@ fn paste_image(s: &mut State, pasted: &rune::ClipboardContent, _: &mut rune::Tx)
     if image.png().len() > MAX_IMAGE_BYTES
         || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS
     {
-        s.error = "The clipboard image exceeds the attachment limit.".into();
+        s.session
+            .report_error("The clipboard image exceeds the attachment limit.");
         return true;
     }
     s.session.set_draft(&s.edit.text);
@@ -464,8 +465,8 @@ fn paste_image(s: &mut State, pasted: &rune::ClipboardContent, _: &mut rune::Tx)
         height,
     );
     match s.session.add_image(upload) {
-        Ok(()) => s.error.clear(),
-        Err(error) => s.error = error.to_string(),
+        Ok(()) => {}
+        Err(error) => s.session.report_error(error.to_string()),
     }
     true
 }

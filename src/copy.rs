@@ -16,7 +16,7 @@ pub(crate) fn button(label: &'static str, source: String, k: &Kit) -> El {
                     s.copied_until = Some(Instant::now() + Duration::from_secs(2));
                     tx.announce("Copied to clipboard", LiveRegion::Polite);
                 }
-                Err(_) => s.error = "Could not copy to the clipboard.".into(),
+                Err(_) => s.session.report_error("Could not copy to the clipboard."),
             });
         })
         .build(k)

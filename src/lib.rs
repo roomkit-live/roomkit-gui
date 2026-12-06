@@ -9,6 +9,7 @@ mod history;
 mod menus;
 mod model_library;
 mod navigation;
+mod notification;
 mod questions;
 mod removal;
 mod settings;

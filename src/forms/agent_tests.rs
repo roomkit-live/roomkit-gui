@@ -107,7 +107,7 @@ fn validation_reveals_the_missing_field_and_cancel_discards_tool_changes() {
             .iter()
             .any(|e| e.text.as_deref() == Some("Model is required."))
     );
-    assert!(rt.state.error.is_empty());
+    assert!(rt.state.session.error().is_none());
     rt.state.dialogs.edits[1].replace_text("qwen");
     rt.invalidate();
     rt.frame(0.);

@@ -95,7 +95,8 @@ pub(crate) fn question(s: &State, q: &Question, k: &Kit) -> El {
                             .collect::<Vec<_>>()
                     });
                     if answers.as_ref().is_some_and(|a| !q.answered_by(a)) {
-                        s.error = "Answer each question before submitting.".into();
+                        s.session
+                            .report_error("Answer each question before submitting.");
                         return;
                     }
                     s.dialogs.waiting_question = s.send(Command::AnswerQuestion {

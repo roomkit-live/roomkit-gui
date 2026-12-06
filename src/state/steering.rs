@@ -39,15 +39,15 @@ impl State {
             return;
         }
         if self.edit.text.len() > roomkit_tui::protocol::limits::MAX_TEXT_BYTES {
-            self.error = "Message exceeds the 64 KiB limit.".into();
+            self.session
+                .report_error("Message exceeds the 64 KiB limit.");
             return;
         }
         match self.session.send_after_interruption() {
             Ok(()) => {
-                self.error.clear();
                 self.advance_send_now();
             }
-            Err(error) => self.error = error.to_string(),
+            Err(error) => self.session.report_error(error.to_string()),
         }
     }
 

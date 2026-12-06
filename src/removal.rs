@@ -59,7 +59,7 @@ pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str,
             if let Some(prepare) = &s.prepare_removal {
                 let (confirm, result) = prepare(&target);
                 s.leave_dialog();
-                s.error.clear();
+
                 s.removal = Some(Removal {
                     origin: origin.clone(),
                     target: target.clone(),
@@ -202,7 +202,7 @@ pub(crate) fn poll(s: &mut State) -> bool {
             }
             s.drafts.remove(&ConversationId::from(r.target.as_str()));
         }
-        Err(error) => s.error = error,
+        Err(error) => s.session.report_error(error),
     }
     s.removal = None;
     true

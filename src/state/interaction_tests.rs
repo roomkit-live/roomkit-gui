@@ -548,6 +548,7 @@ fn a_truncated_reply_keeps_its_reason_in_the_desktop_status() {
         outcome: RunOutcome::Failed,
     });
     state.apply(Event::Notice {
+        error: false,
         conversation: "room".into(),
         text: "Settings saved".into(),
     });
@@ -1330,4 +1331,52 @@ fn activity_waits_for_observed_output_and_tool_execution() {
         text: "Done".into(),
     });
     check(&mut rt, "Receiving a response…");
+}
+
+#[test]
+fn error_banner_reserves_space_and_dismisses_without_leaving_the_conversation() {
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    snap.items.push(Item::Message(Message::new(
+        "last",
+        "agent",
+        "Earlier reply",
+    )));
+    for width in [530., 1300.] {
+        let (mut state, host) = state(snap.clone());
+        state.edit.replace_text("Unsent draft");
+        state.apply(Event::Notice {
+            conversation: "room".into(),
+            text: format!("Model unavailable. {} /model", "word ".repeat(120)),
+            error: true,
+        });
+        let mut rt = Runtime::new(
+            state,
+            crate::view::window,
+            (width, 560.),
+            Env::new(true, 1.),
+        );
+        rt.frame(0.);
+        let elements = rt.elements();
+        let banner = elements
+            .iter()
+            .find(|e| e.role == "alert")
+            .expect("error box")
+            .rect;
+        let reply = elements
+            .iter()
+            .find(|e| e.text.as_deref() == Some("Earlier reply"))
+            .expect("transcript")
+            .rect;
+        assert!(
+            banner[3] > 20. && banner[1] + banner[3] <= reply[1] + 1.,
+            "{banner:?} {reply:?}"
+        );
+        let (x, y) = rt.find("dismiss-notification").expect("close button");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+        assert!(rt.find("dismiss-notification").is_none());
+        assert_eq!(rt.state.edit.text, "Unsent draft");
+        assert!(host.try_recv().is_err());
+    }
 }
