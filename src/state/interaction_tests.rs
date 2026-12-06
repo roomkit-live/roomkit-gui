@@ -610,7 +610,7 @@ fn spoken_fragments_share_one_message_and_both_speakers_use_the_body_font() {
 }
 
 #[test]
-fn draft_matches_agent_text_size_and_sent_messages_stay_compact() {
+fn typed_messages_keep_the_same_size_as_spoken_messages_and_agent_replies() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     snap.local_actor = Some("me".into());
     snap.items
@@ -619,6 +619,16 @@ fn draft_matches_agent_text_size_and_sent_messages_stay_compact() {
         "theirs",
         "agent",
         "Agent response",
+    )));
+    snap.items.push(Item::Message(Message::new(
+        "voice-input-call:1",
+        "me",
+        "Ah ouais",
+    )));
+    snap.items.push(Item::Message(Message::new(
+        "voice-reply-call:2",
+        "voice:gpt-live",
+        "🔊 Avec plaisir.",
     )));
     let (mut s, _host) = state(snap);
     s.edit.replace_text("Draft message");
@@ -637,11 +647,16 @@ fn draft_matches_agent_text_size_and_sent_messages_stay_compact() {
                 .unwrap()
         };
         let draft = style("Draft message");
-        assert_eq!(draft.size, style("Agent response").size);
         assert_eq!(draft.line_height, 18.);
-        let sent = style("Saved message");
-        assert_eq!((sent.size, sent.line_height), (12., 18.));
-        assert_eq!(style("Agent response").size, 14.);
+        let size = style("Avec plaisir.").size;
+        for words in [
+            "Saved message",
+            "Draft message",
+            "Agent response",
+            "Ah ouais",
+        ] {
+            assert_eq!(style(words).size, size, "{words} at width {width}");
+        }
     }
 }
 

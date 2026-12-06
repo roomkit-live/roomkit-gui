@@ -4,10 +4,10 @@ mod thinking;
 
 use crate::state::State;
 use crate::theme::*;
-use crate::view::{BODY_FONT, body, button, message_markdown};
+use crate::view::{BODY_FONT, body, button, render_markdown};
 use roomkit_tui::protocol::{Decision, Item, Message, Snapshot};
 use rune::{El, TextStyle, col, el, row, text};
-use rune_kit::Kit;
+use rune_kit::{Kit, Markdown, MarkdownStyle};
 
 pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let mut list = col();
@@ -65,11 +65,14 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
 }
 
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
-    let italic = s.italic_messages.is_some_and(|style| style(m));
+    let font = if s.italic_messages.is_some_and(|style| style(m)) {
+        BODY_FONT.italic()
+    } else {
+        BODY_FONT
+    };
     if snap.local_actor.as_ref() == Some(&m.actor) {
         let spoken = m.id.as_str().starts_with("voice-input-");
-        let font = if spoken { BODY_FONT } else { k.ty.text_xsmall };
-        let content = body(&m.text).font(if italic { font.italic() } else { font });
+        let content = body(&m.text).font(font);
         let content = if spoken {
             content.color(*CYAN)
         } else {
@@ -83,7 +86,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .py(11.0)
             .fill(*SLATE)
             .radius(8.0)
-            .child(text("›").font(font).color(*LIGHT).a11y_hidden())
+            .child(text("›").font(BODY_FONT).color(*LIGHT).a11y_hidden())
             .child(content.wrap_anywhere().min_w(0.0).grow(1.0));
         let note = match s.session.steering(&m.id) {
             Some(roomkit_tui::Steering::Handed) => {
@@ -95,7 +98,12 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         };
         return col().w_full().gap(3.0).child(bubble).child(caption(note));
     }
-    let markdown = || message_markdown(&m.text, k, italic, s.session.is_message_streaming(m));
+    let markdown = || {
+        let md = Markdown::new(&m.text)
+            .streaming(s.session.is_message_streaming(m))
+            .style(MarkdownStyle::from_kit(k).body_font(font));
+        render_markdown(md, k)
+    };
     if m.actor.as_str().starts_with("voice:") {
         let speaker = s.session.actor_name(&m.actor);
         let (label, words) = if let Some(text) = m.text.strip_prefix("⏸ ") {

@@ -3,7 +3,7 @@ pub(crate) mod input;
 use crate::{
     state::{Page, State},
     theme::*,
-    view::{button, invoke, sheet},
+    view::{BODY_FONT, button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
 use rune::{Align, Color, El, Icon, Key, TextStyle, Tx, col, el, icon, row, text};
@@ -148,7 +148,7 @@ pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
         .metrics
         .text_area
         .unwrap_or_else(|| rune_kit::TextAreaMetrics::kit(k));
-    let draft_font = k.ty.body.lh(k.ty.text_xsmall.line_height);
+    let draft_font = BODY_FONT.lh(k.ty.text_xsmall.line_height);
     metrics.style = draft_font;
     let mut field = field;
     if let Some(words) = partial
