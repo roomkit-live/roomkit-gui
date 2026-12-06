@@ -102,6 +102,9 @@ pub(super) fn editor(s: &State, spec: &FormSpec, actions: El, columns: usize, k:
 
 fn settings(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     let mut body = col().w_full().gap(16.0);
+    if s.dialogs.agent_tab == AgentTab::General && !spec.description.is_empty() {
+        body = body.child(caption(&spec.description));
+    }
     let sections: &[(&str, &[&str])] = match s.dialogs.agent_tab {
         AgentTab::General => &[
             ("Identity", &["label", "scope"]),

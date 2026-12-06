@@ -20,6 +20,29 @@ fn state(snapshot: Snapshot) -> (State, Host) {
 }
 
 #[test]
+fn setup_opens_the_advertised_command_and_a_ready_snapshot_restores_the_editor() {
+    let mut snap = Snapshot::new("room", "Project", Actor::new("code", "Code"));
+    let mut step = CommandSpec::new("connect", "Choose your model.");
+    step.setup_label = Some("Set up an agent".into());
+    snap.commands.push(step);
+    let (s, host) = state(snap.clone());
+    let mut rt = Runtime::new(s, crate::view::window, (640., 520.), Env::new(true, 1.));
+    rt.frame(0.);
+    assert!(rt.find("composer").is_none());
+    press_label(&mut rt, "Set up an agent");
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("connect", "")
+    );
+    snap.commands.clear();
+    rt.state.apply(Event::Snapshot(snap));
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(rt.find("start-setup").is_none());
+    assert!(rt.find("composer").is_some());
+}
+
+#[test]
 fn native_voice_controls_keep_the_typed_draft_and_follow_the_host() {
     use roomkit_tui::protocol::BackgroundStatus;
     use rune::{Key, KeyEvent, Mods};

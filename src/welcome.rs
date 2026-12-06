@@ -13,11 +13,15 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
             .child(el().h(8.0));
     }
     intro = intro.child(
-        text(format!("{} · Start a conversation", s.app_title))
-            .font(TextStyle::new(15.0, 500.0))
-            .color(*INK)
-            .align(Align::Center)
-            .wrap(),
+        text(if snap.setup_action().is_some() {
+            format!("Welcome to {}", s.app_title)
+        } else {
+            format!("{} · Start a conversation", s.app_title)
+        })
+        .font(TextStyle::new(15.0, 500.0))
+        .color(*INK)
+        .align(Align::Center)
+        .wrap(),
     );
     if let Some(info) = s.session.application_info() {
         intro = intro.child(caption(info).align(Align::Center));
@@ -25,12 +29,38 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
     let content = col()
         .w_full()
         .max_w(740.0)
+        .items_center()
         .min_w(0.0)
         .px(18.0)
         .py(12.0)
         .gap(if height < 500.0 { 15.0 } else { 24.0 })
         .child(intro)
-        .child(prompt(s, snap));
+        .child(if let Some((action, label)) = snap.setup_action() {
+            let room = snap.conversation.clone();
+            let command = action.name.clone();
+            col()
+                .w_full()
+                .max_w(520.)
+                .items_center()
+                .gap(16.)
+                .child(
+                    text(&action.description)
+                        .font(TextStyle::new(15., 450.))
+                        .color(*INK)
+                        .align(Align::Center)
+                        .wrap(),
+                )
+                .child(
+                    primary(label)
+                        .on_press(move |s: &mut State| {
+                            crate::navigation::open_host_page(s, &room, &command)
+                        })
+                        .build(&s.kit)
+                        .key("start-setup"),
+                )
+        } else {
+            prompt(s, snap)
+        });
     col()
         .key("welcome")
         .grow(1.0)
