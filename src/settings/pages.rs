@@ -209,12 +209,22 @@ pub(crate) fn picker(
     let tools = toolbar(command, &all, gen_id, filter, k);
     let mut content = col().w_full().min_w(0.).padding(16.);
     if shown.is_empty() {
-        let empty = if count == 0 && command == "skills" {
-            "No skills discovered. Open Skill directories and diagnostics to see where to install them."
+        let empty = if count > 0 {
+            no_matches("No matching settings", k)
+        } else if command == "skills" {
+            empty_state(
+                glyph(command)?,
+                "No skills discovered",
+                "Open Skill directories and diagnostics to find an install location. Add a folder containing SKILL.md there, then select Reload skills.",
+            )
         } else {
-            "No matching settings."
+            empty_state(
+                glyph(command)?,
+                "No settings available",
+                "Settings for this configuration will appear here when they are available.",
+            )
         };
-        content = content.child(caption(empty));
+        content = content.child(empty);
     } else {
         content = content.child(directory(
             &shown.iter().collect::<Vec<_>>(),
@@ -270,7 +280,9 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
     });
     let tools = toolbar(command, &all, generation, filter, k);
     let mut content = col().w_full().min_w(0.).padding(16.).gap(14.);
-    if p.sections.is_empty() && !p.body.is_empty() {
+    if let Some(title) = &p.empty_title {
+        content = content.child(empty_state(glyph(command)?, title, &p.body));
+    } else if p.sections.is_empty() && !p.body.is_empty() {
         content = content.child(body(&p.body).wrap_anywhere());
     }
     if count > 0 {
@@ -280,7 +292,7 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, k: &Kit) -> Option<El> {
             .filter(|c| !in_toolbar(c) && matches(c, &query))
             .collect();
         content = content.child(if shown.is_empty() {
-            caption("No matching entries.")
+            no_matches("No matching entries", k)
         } else {
             directory(&shown, command, None, generation, k)
         });

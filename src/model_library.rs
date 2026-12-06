@@ -170,13 +170,23 @@ pub(crate) fn listing(
     if let Some(error) = picker.search_error() {
         list = list.child(caption(error));
     } else if shown.is_empty() {
-        if picker.searching() || picker.is_search() || !s.dialogs.filter.text.is_empty() {
-            list = list.child(caption(if picker.searching() {
-                "Searching…"
-            } else {
-                "No matching models."
-            }));
-        }
+        list = list.child(if picker.searching() {
+            caption("Searching…")
+        } else if !s.dialogs.filter.text.trim().is_empty() {
+            no_matches("No matching models", k)
+        } else if picker.is_search() {
+            empty_state(
+                &MODELS,
+                "No models returned",
+                "Search for a model by name or open the model library to choose a source.",
+            )
+        } else {
+            empty_state(
+                &MODELS,
+                "No models listed here",
+                "Browse the model library to find a model to download.",
+            )
+        });
     } else {
         let mut table = col()
             .w_full()
@@ -261,12 +271,22 @@ pub(crate) fn panel(spec: &PanelSpec, generation: u64, k: &Kit) -> Option<El> {
         .fold(row().gap(8.).flex_wrap(), |r, c| {
             r.child(action(c, &spec.command, generation, &c.label, false, k))
         });
-    let detail = col()
-        .min_w(0.)
-        .w_full()
-        .gap(14.)
-        .child(crate::view::body(&spec.body).wrap_anywhere())
-        .child(buttons);
+    let detail = if let Some(title) = &spec.empty_title {
+        col()
+            .w_full()
+            .child(empty_state(&MODELS, title, &spec.body))
+            .child(buttons)
+    } else {
+        settings::group(
+            "",
+            col()
+                .min_w(0.)
+                .w_full()
+                .gap(14.)
+                .child(crate::view::body(&spec.body).wrap_anywhere())
+                .child(buttons),
+        )
+    };
     let close = close_action(&spec.command, cancel, generation);
     Some(
         settings::page(
@@ -281,7 +301,7 @@ pub(crate) fn panel(spec: &PanelSpec, generation: u64, k: &Kit) -> Option<El> {
                 false,
                 k,
             ))),
-            col().padding(16.).child(settings::group("", detail)),
+            col().padding(16.).child(detail),
             format!("model-panel-{}", spec.id),
             k,
         )

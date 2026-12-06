@@ -474,7 +474,15 @@ fn catalogue(s: &State, snap: &Snapshot, columns: usize, k: &Kit) -> El {
         .filter(|c| c.name.contains(&query) || c.description.to_lowercase().contains(&query))
         .peekable();
     if matches.peek().is_none() {
-        list = list.child(caption("No matching commands."));
+        list = if query.is_empty() {
+            empty_state(
+                &navigation::COMMAND,
+                "No commands available",
+                "Commands offered for this conversation will appear here.",
+            )
+        } else {
+            no_matches("No matching commands", k)
+        };
     }
     for cmd in matches {
         let name = cmd.name.clone();

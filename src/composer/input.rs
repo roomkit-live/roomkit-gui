@@ -1,7 +1,7 @@
 //! Shared hints, completions and history navigation for the two native composers.
 use crate::{
     state::State,
-    theme::{ACTIVE, INK, LIGHT, LINE, MUTED, RAIL, caption},
+    theme::{ACTIVE, INK, LIGHT, LINE, MUTED, RAIL, caption, empty_state},
 };
 use rune::{El, Key, KeyEvent, ScrollSpec, Tx, col, text};
 use rune_kit::Kit;
@@ -41,8 +41,20 @@ pub(crate) fn with_choices(container: El, s: &State, k: &Kit) -> El {
         .border(1.0, *LINE)
         .radius(7.0);
     if menu.entries().is_empty() {
-        return container
-            .child(list.child(caption(menu.empty_message().unwrap_or("No matches")).padding(5.0)));
+        let message = match menu.empty_message() {
+            Some("No choices available") => empty_state(
+                k.glyph.search,
+                "No suggestions available",
+                "This command has no suggested arguments here. Edit the command to see other options.",
+            ),
+            Some(status) => list.child(caption(status).padding(5.0)),
+            None => empty_state(
+                k.glyph.search,
+                "No matching suggestions",
+                "Edit the command or its argument to see other suggestions.",
+            ),
+        };
+        return container.child(message);
     }
     for (i, entry) in menu.entries().iter().enumerate() {
         let room = snap.conversation.clone();

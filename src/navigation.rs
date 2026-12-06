@@ -21,7 +21,7 @@ static CHAT: Icon = glyph(
     "roomkit-chat",
     r#"<path d="M4 4.5h16v12H9l-5 4zM8 9h8M8 12h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>"#,
 );
-static HISTORY: Icon = glyph(
+pub(crate) static HISTORY: Icon = glyph(
     "roomkit-history",
     r#"<path d="M4 10a8 8 0 1 1 1 7M3 5v5h5M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
 );

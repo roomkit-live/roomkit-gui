@@ -126,6 +126,46 @@ pub fn caption(value: impl Into<String>) -> El {
         .wrap()
 }
 
+/// A non-interactive collection placeholder. Keep the explanation readable in narrow sidebars too.
+pub(crate) fn empty_state(mark: &'static Icon, title: &str, explanation: &str) -> El {
+    row()
+        .w_full()
+        .min_w(0.)
+        .gap(12.)
+        .padding(16.)
+        .radius(10.)
+        .fill(*RAIL)
+        .border(1., *LINE)
+        .role("group")
+        .child(tile(mark).shrink_by(0.).a11y_hidden())
+        .child(
+            col()
+                .min_w(0.)
+                .grow(1.)
+                .gap(4.)
+                .child(
+                    text(title)
+                        .font(TextStyle::new(15., 600.))
+                        .color(*INK)
+                        .wrap_anywhere(),
+                )
+                .child(
+                    text(explanation)
+                        .font(TextStyle::new(14., 450.))
+                        .color(*MUTED)
+                        .wrap_anywhere(),
+                ),
+        )
+}
+
+pub(crate) fn no_matches(title: &str, k: &Kit) -> El {
+    empty_state(
+        k.glyph.search,
+        title,
+        "Try a different search term or clear the search field.",
+    )
+}
+
 pub fn panel() -> El {
     col()
         .w_full()

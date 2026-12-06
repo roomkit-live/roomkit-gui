@@ -107,7 +107,15 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, k: &Kit) -> El {
     } else if history.pending.is_some() && history.entries.is_empty() {
         rows = rows.child(caption("Loading conversations…"));
     } else if count == 0 {
-        rows = rows.child(caption("No matching conversations."));
+        rows = rows.child(if query.is_empty() {
+            empty_state(
+                &crate::navigation::HISTORY,
+                "No conversations yet",
+                "Start a conversation and send a message. You can return to it here.",
+            )
+        } else {
+            no_matches("No matching conversations", k)
+        });
     }
     rows
 }

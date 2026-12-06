@@ -1,5 +1,5 @@
 use crate::state::State;
-use crate::theme::{LIGHT, caption, choice_grid, highlighted_row, panel};
+use crate::theme::{LIGHT, caption, choice_grid, empty_state, highlighted_row, no_matches, panel};
 use crate::view::{body, button, invoke, sheet};
 use roomkit_tui::protocol::{Choice, Decision, Permission};
 use rune::{El, Key, KeyEvent, Tx, col, row};
@@ -31,7 +31,10 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
         if s.task_rooms && spec.command == "tasks" {
             return Some(task_list(spec, generation, k));
         }
-        let mut card = col().gap(6.0).child(body(&spec.body));
+        let mut card = col().gap(6.0).child(match &spec.empty_title {
+            Some(title) => empty_state(&rune_kit::glyphs::INFO, title, &spec.body),
+            None => body(&spec.body),
+        });
         for choice in &spec.actions {
             card = card.child(choice_button(choice, &spec.command, generation, false, k));
         }
@@ -103,11 +106,21 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     if let Some(error) = picker.search_error() {
         list = list.child(caption(error));
     } else if shown.is_empty() {
-        list = list.child(caption(match (search, picker.searching()) {
-            (true, true) => "Searching…",
-            (true, false) => "No results.",
-            (false, _) => "No matching choices.",
-        }));
+        list = if picker.searching() {
+            col().child(caption("Searching…"))
+        } else if !s.dialogs.filter.text.trim().is_empty() {
+            no_matches("No matching choices", k)
+        } else {
+            empty_state(
+                k.glyph.search,
+                "No choices available",
+                if search {
+                    "Enter a search term to look for available choices."
+                } else {
+                    "Choices offered by this command will appear here."
+                },
+            )
+        };
     }
     for (index, choice) in shown.iter().enumerate() {
         let highlighted = index == s.dialogs.choice;
@@ -139,6 +152,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
 
 fn task_list(spec: &roomkit_tui::protocol::PanelSpec, generation: u64, k: &Kit) -> El {
     let mut rooms = col().w_full().padding(16.).gap(7.);
+    if let Some(title) = &spec.empty_title {
+        rooms = rooms.child(empty_state(&crate::navigation::AGENT, title, &spec.body));
+    }
     for choice in &spec.actions {
         let open = activate(&spec.command, &choice.value, generation);
         rooms = rooms.child(
@@ -156,7 +172,9 @@ fn task_list(spec: &roomkit_tui::protocol::PanelSpec, generation: u64, k: &Kit) 
         &spec.title,
         &crate::navigation::AGENT,
         dismiss(&spec.command, Some(&spec.dismiss), generation, k),
-        Some(caption(&spec.body).wrap_anywhere()),
+        spec.empty_title
+            .is_none()
+            .then(|| caption(&spec.body).wrap_anywhere()),
         rooms,
         format!("tasks-{}", spec.id),
         k,

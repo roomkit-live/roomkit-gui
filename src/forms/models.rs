@@ -4,7 +4,7 @@ use crate::{
     cards::visible,
     navigation::MODELS,
     state::State,
-    theme::{LIGHT, caption, list_row},
+    theme::{LIGHT, caption, empty_state, list_row, no_matches},
     view::invoke,
 };
 use roomkit_tui::protocol::{Choice, Command, Event, FormSpec, RequestId};
@@ -162,7 +162,11 @@ pub(super) fn field(s: &State, spec: &FormSpec, index: usize, input: El, k: &Kit
         return box_.child(caption(&models.error));
     }
     if models.choices.is_empty() {
-        return box_.child(caption("No models listed for this connection."));
+        return box_.child(empty_state(
+            &MODELS,
+            "No models listed for this connection",
+            "Enter the model ID in the field above, or choose a different connection.",
+        ));
     }
     let filter = TextInput::new(&models.filter)
         .width(None)
@@ -188,7 +192,7 @@ pub(super) fn field(s: &State, spec: &FormSpec, index: usize, input: El, k: &Kit
         .peekable();
     box_ = box_.child(filter);
     if choices.peek().is_none() {
-        return box_.child(caption("No matching models."));
+        return box_.child(no_matches("No matching models", k));
     }
     for choice in choices.by_ref().take(32) {
         let value = choice.value.clone();

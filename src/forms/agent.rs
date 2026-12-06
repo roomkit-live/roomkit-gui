@@ -5,7 +5,7 @@ use crate::{
     navigation::{AGENT, MODELS, TOOLS},
     settings::group,
     state::State,
-    theme::{LIGHT, LINE, caption, tile},
+    theme::{LIGHT, LINE, caption, no_matches, tile},
     view::heading,
 };
 use roomkit_tui::protocol::{FieldKind, FormSpec};
@@ -303,7 +303,7 @@ fn tools(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> El {
     body.child(if found {
         groups
     } else {
-        caption("No matching tools.")
+        no_matches("No matching tools", k)
     })
 }
 

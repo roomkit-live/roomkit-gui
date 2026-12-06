@@ -274,7 +274,15 @@ fn menu_list(
         .collect();
     let mut list = col().w_full().padding(16.0).gap(6.0);
     if matches.is_empty() && (!catalogue || !query.is_empty()) {
-        return list.child(caption("No matching choices."));
+        return list.child(if query.is_empty() {
+            empty_state(
+                glyph,
+                "No choices available",
+                "Options supplied for this configuration will appear here.",
+            )
+        } else {
+            no_matches("No matching choices", k)
+        });
     }
     let row_for = |e: &Entry<'_>| {
         choice_row(
@@ -309,9 +317,18 @@ fn menu_list(
             .peekable();
         if rows.peek().is_none() {
             if configured && query.is_empty() {
-                list = list
-                    .child(section_label(label))
-                    .child(caption("No profiles configured."));
+                let (title, help) = if picker.command() == "agents" {
+                    (
+                        "No agents configured",
+                        "Select Add agent to choose a model and define what the agent should do.",
+                    )
+                } else {
+                    (
+                        "No providers configured",
+                        "Choose a connection option above to make its models available to your agents.",
+                    )
+                };
+                list = list.child(empty_state(glyph, title, help));
             }
             continue;
         }
