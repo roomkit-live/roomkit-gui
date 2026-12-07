@@ -91,17 +91,17 @@ pub(crate) fn sheet_for(s: &State, k: &Kit) -> Option<El> {
                     .on_press(move |s: &mut State| confirm(s, &target))
                     .build(k),
             );
-        card = card
-            .child(heading("Delete conversation?"))
-            .child(
-                body(format!(
-                    "“{}” and its local message history will be permanently deleted.",
-                    removal.label
-                ))
-                .wrap_anywhere(),
-            )
-            .child(actions)
-            .on_escape(|s: &mut State, _| cancel(s));
+        card = card.child(heading("Delete conversation?")).child(
+            body(format!(
+                "“{}” and its local message history will be permanently deleted.",
+                removal.label
+            ))
+            .wrap_anywhere(),
+        );
+        if let Some(note) = s.removal_note {
+            card = card.child(body(note));
+        }
+        card = card.child(actions).on_escape(|s: &mut State, _| cancel(s));
     } else {
         card = card
             .child(heading("Deleting conversation…"))

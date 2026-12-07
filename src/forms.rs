@@ -288,11 +288,53 @@ fn field_view(
             .on_edit(move |s: &mut State| field_edit(s, generation, index))
             .build(k),
     };
+    let input = if s.session.form().is_some_and(|form| {
+        s.folder_field == Some((form.spec().command.as_str(), field.name.as_str()))
+    }) && field.kind == FieldKind::Text
+    {
+        row()
+            .w_full()
+            .gap(8.)
+            .center_y()
+            .child(input.min_w(0.).grow(1.))
+            .child(folder_picker(generation, index, k))
+    } else {
+        input
+    };
     let mut field_box = Field::new().label(label).control(input).error_opt(error);
     if !help.is_empty() {
         field_box = field_box.suffix(help);
     }
     field_box.build(k)
+}
+
+fn folder_picker(generation: u64, index: usize, k: &Kit) -> El {
+    Button::new("Browse…")
+        .on_press_tx(move |s: &mut State, tx| {
+            if !visible(s, generation) {
+                return;
+            }
+            let options = rune::FileDialogOptions {
+                title: "Choose a folder".into(),
+                ..Default::default()
+            };
+            tx.open_folder(options, move |s: &mut State, result, _| {
+                if !visible(s, generation) {
+                    return;
+                }
+                match result {
+                    Ok(Some(path)) => match path.to_str() {
+                        Some(path) => *field_edit(s, generation, index) = TextEdit::new(path),
+                        None => s.session.report_error("Choose a folder with a UTF-8 path."),
+                    },
+                    Ok(None) => {}
+                    Err(error) => s
+                        .session
+                        .report_error(format!("Could not open the folder picker: {error}")),
+                }
+            });
+        })
+        .build(k)
 }
 
 fn field_error(field: &FormField, edit: &TextEdit) -> Option<String> {

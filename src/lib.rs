@@ -76,6 +76,8 @@ pub fn run_with_workspace(
 pub struct Workspace {
     history: HistoryLoader,
     remove: HistoryRemoval,
+    folder_field: Option<(&'static str, &'static str)>,
+    removal_note: Option<&'static str>,
     choices: Option<ChoiceStyler>,
     editor: Option<ProfileEditor>,
     actions: Option<ProfileActions>,
@@ -91,6 +93,8 @@ impl Workspace {
         Self {
             history,
             remove,
+            folder_field: None,
+            removal_note: None,
             choices: None,
             editor: None,
             actions: None,
@@ -99,6 +103,18 @@ impl Workspace {
             agent_tools: Vec::new(),
             italic: None,
         }
+    }
+
+    /// Offer the native directory picker alongside this host form's text field.
+    pub fn with_folder_field(mut self, command: &'static str, field: &'static str) -> Self {
+        self.folder_field = Some((command, field));
+        self
+    }
+
+    /// Explain which additional application-owned files a deletion will remove.
+    pub fn with_removal_note(mut self, note: &'static str) -> Self {
+        self.removal_note = Some(note);
+        self
     }
 
     /// Describe the presentation of host-defined menu actions.
@@ -160,6 +176,8 @@ impl Workspace {
     ) -> io::Result<()> {
         run_window(title, client, observer, tools, move |s| {
             s.history = Some(history::History::new(self.history));
+            s.folder_field = self.folder_field;
+            s.removal_note = self.removal_note;
             s.prepare_removal = Some(self.remove);
             s.choice_roles = self.choices;
             s.profile_editor = self.editor;
