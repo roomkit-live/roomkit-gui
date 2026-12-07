@@ -127,6 +127,7 @@ pub(crate) fn listing(
     picker: &ChoicePicker,
     shown: &[Choice],
     filter: El,
+    columns: usize,
     k: &Kit,
 ) -> El {
     let entries = picker.entries();
@@ -193,32 +194,37 @@ pub(crate) fn listing(
                 status,
             }) = c.model_library.as_deref()
             {
-                let mut identity = col().min_w(0.).grow(1.).gap(3.).child(
+                let mut identity = col().min_w(0.).grow(1.).gap(4.).child(
                     text(name)
                         .font(TextStyle::new(14., 600.))
                         .color(*INK)
-                        .truncate()
-                        .help_when_truncated(name),
+                        .wrap_anywhere(),
                 );
                 if !detail.is_empty() {
-                    identity =
-                        identity.child(caption(detail).truncate().help_when_truncated(detail));
+                    identity = identity.child(caption(detail).wrap_anywhere());
+                }
+                let mut metadata = row().gap(8.).flex_wrap();
+                if !metric.is_empty() {
+                    metadata = metadata.child(caption(metric));
+                }
+                if !status.is_empty() {
+                    metadata = metadata.child(caption(status).color(*LIGHT));
                 }
                 let mut content = row()
                     .w_full()
                     .min_w(0.)
                     .px(12.)
-                    .py(9.)
-                    .gap(8.)
+                    .py(10.)
+                    .gap(12.)
                     .center_y()
-                    .border_sides([0., 0., 1., 0.], *LINE)
-                    .child(identity);
-                if !metric.is_empty() {
-                    content = content.child(caption(metric));
-                }
-                if !status.is_empty() {
-                    content = content.child(caption(status).color(*LIGHT));
-                }
+                    .border_sides([0., 0., 1., 0.], *LINE);
+                content = if metric.is_empty() && status.is_empty() {
+                    content.child(identity)
+                } else if columns == 1 {
+                    content.child(identity.child(metadata))
+                } else {
+                    content.child(identity).child(metadata.shrink_by(0.))
+                };
                 if i == s.dialogs.choice {
                     content = content.fill(*ACTIVE);
                 }

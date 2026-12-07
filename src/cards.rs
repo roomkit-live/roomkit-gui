@@ -103,7 +103,9 @@ pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     if picker.is_search() && picker.command() == "models"
         || picker.entries().iter().any(|c| c.model_library.is_some())
     {
-        return Some(crate::model_library::listing(s, picker, &shown, filter, k));
+        return Some(crate::model_library::listing(
+            s, picker, &shown, filter, columns, k,
+        ));
     }
     let mut list = choice_grid(columns);
     if let Some(error) = picker.search_error() {
@@ -232,7 +234,10 @@ fn shown_choices(s: &State) -> Vec<Choice> {
     }
     let query = s.dialogs.filter.text.trim().to_lowercase();
     let mut entries: Vec<_> = entries
-        .filter(|c| crate::settings::pages::matches(c, &query))
+        .filter(|c| {
+            crate::settings::pages::matches(c, &query)
+                || (c.model_library.is_some() && c.value.to_lowercase().contains(&query))
+        })
         .collect();
     if crate::settings::pages::supported(picker.command()) {
         // Keyboard navigation follows the same section order as the visible rows.
