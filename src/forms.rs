@@ -135,7 +135,10 @@ fn settings_form(
             ("executors", _) => "Run this machine as a worker",
             ("voice", _) => "Profile",
             ("mcp", "label" | "command" | "url" | "program" | "args") => "Server",
-            ("mcp", "environment" | "headers" | "timeout") => "Connection options",
+            // One field per variable, `environment-<n>`, then one to add others.
+            ("mcp", name) if name.starts_with("environment") => "Environment variables",
+            ("mcp", name) if name.starts_with("headers") => "Headers",
+            ("mcp", "timeout") => "Connection options",
             ("mcp", _) => "Authentication",
             _ => "Settings",
         };

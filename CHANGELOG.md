@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The MCP server form groups environment variables and HTTP headers under their own headings, one field per variable.
+
 - Conversation thumbnails follow each photo’s aspect ratio. Open one to inspect it in a modal and save the full stored PNG through the native file picker. Hosts can translate the viewer with `Workspace::with_image_preview_labels`.
 
 - Update Rune to `7dcd352`. On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key. Desktop hosts must align their Rune platform patches to the same revision.
