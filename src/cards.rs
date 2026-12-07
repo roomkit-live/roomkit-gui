@@ -300,12 +300,18 @@ pub(crate) fn activate_entry(
         if !visible(s, generation) {
             return;
         }
+        let offers = |c: &Choice| {
+            c.value == value
+                || c.setting
+                    .as_ref()
+                    .is_some_and(|s| s.switch_action.as_deref() == Some(value.as_str()))
+        };
         let offered = if let Some(panel) = s.session.panel() {
-            panel.spec().command == name && panel.spec().actions.iter().any(|a| a.value == value)
+            panel.spec().command == name && panel.spec().actions.iter().any(offers)
         } else {
-            s.session.picker().is_some_and(|p| {
-                p.command() == name && p.entries().iter().any(|a| a.value == value)
-            })
+            s.session
+                .picker()
+                .is_some_and(|p| p.command() == name && p.entries().into_iter().any(offers))
         };
         if offered {
             s.send(invoke(&name, &target));

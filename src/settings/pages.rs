@@ -9,7 +9,9 @@ use roomkit_tui::{
     ChoicePicker,
     protocol::{Choice, PanelSpec, SettingRole, SidebarTone},
 };
-use rune_kit::{Button, ButtonVariant, DescriptionList, DescriptionListLayout, TextInput, glyphs};
+use rune_kit::{
+    Button, ButtonVariant, DescriptionList, DescriptionListLayout, Switch, TextInput, glyphs,
+};
 
 pub(crate) fn supported(command: &str) -> bool {
     matches!(
@@ -19,9 +21,12 @@ pub(crate) fn supported(command: &str) -> bool {
 }
 
 pub(crate) fn in_toolbar(c: &Choice) -> bool {
-    c.setting
-        .as_ref()
-        .is_some_and(|s| matches!(s.role, SettingRole::Back | SettingRole::Toolbar))
+    c.setting.as_ref().is_some_and(|s| {
+        matches!(
+            s.role,
+            SettingRole::Back | SettingRole::Toolbar | SettingRole::Refresh
+        )
+    })
 }
 
 pub(crate) fn matches(c: &Choice, query: &str) -> bool {
@@ -70,60 +75,105 @@ fn directory(
             .gap(10.)
             .px(14.)
             .py(10.)
-            .border_sides([0., 0., 1., 0.], *LINE)
             .child(copy.a11y_hidden());
         if Some(index) == highlighted {
             entry = entry.fill(*ACTIVE);
         }
-        if !status.is_empty() {
-            let (ink, background) = match (command, status) {
-                ("executors", "Online") | ("processes", "Completed") => {
-                    (k.c.success.fg, k.c.success.fg.alpha(0.14))
-                }
-                ("processes", "Failed" | "Timed out") => (k.c.danger.fg, k.c.danger.fg.alpha(0.14)),
-                ("processes", "Stopped" | "Finished") => (*MUTED, *SLATE),
-                ("executors", "Busy") => (k.c.warning.fg, k.c.warning.fg.alpha(0.14)),
-                ("executors", "Offline") => (*MUTED, *SLATE),
-                _ => (*LIGHT, *ACTIVE),
-            };
-            entry = entry.child(
-                text(status)
-                    .font(k.ty.text_xsmall)
-                    .color(ink)
-                    .fill(background)
-                    .px(7.)
-                    .py(3.)
-                    .radius(6.)
-                    .a11y_hidden(),
-            );
-        }
-        entry = entry.child(
-            rune::icon(
-                if destructive {
-                    &crate::navigation::TRASH
-                } else {
-                    k.glyph.caret_right
-                },
-                15.,
+        let entry = if let Some((checked, action)) =
+            setting.and_then(|s| s.checked.zip(s.switch_action.as_deref()))
+        {
+            let open = k
+                .interactive(
+                    entry.grow(1.).child(
+                        rune::icon(k.glyph.caret_right, 15.)
+                            .color(*MUTED)
+                            .a11y_hidden(),
+                    ),
+                )
+                .hover(LIGHT.alpha(0.075))
+                .role("button")
+                .focusable(true)
+                .label(title)
+                .description(&c.description)
+                .on_press(activate(command, &c.value, generation));
+            let switch = Switch::new(checked)
+                .flat()
+                .label(format!("Enable {title} for this agent"))
+                .hide_label()
+                .on_toggle(activate(command, action, generation))
+                .build(k)
+                .px(14.)
+                .py(10.)
+                .shrink_by(0.);
+            row()
+                .w_full()
+                .min_w(0.)
+                .center_y()
+                .child(open)
+                .child(switch)
+        } else if let Some(checked) = setting.and_then(|s| s.checked) {
+            let track = Switch::new(checked).flat().build(k).inert().a11y_hidden();
+            rune_kit::headless::Switch::new(
+                checked,
+                k.interactive(entry.child(track)).hover(LIGHT.alpha(0.075)),
             )
-            .color(if destructive { color } else { *MUTED })
-            .a11y_hidden(),
-        );
-        let entry = k
-            .interactive(entry)
-            .hover(LIGHT.alpha(0.075))
-            .role("button")
-            .focusable(true)
             .label(title)
-            .description(
-                [status, c.description.as_str()]
-                    .into_iter()
-                    .filter(|v| !v.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · "),
-            )
-            .on_press(activate(command, &c.value, generation))
-            .key(format!("choice-{generation}-{}", c.value));
+            .description(&c.description)
+            .on_toggle(activate(command, &c.value, generation))
+            .build()
+        } else {
+            if !status.is_empty() {
+                let (ink, background) = match (command, status) {
+                    ("executors", "Online") | ("processes", "Completed") => {
+                        (k.c.success.fg, k.c.success.fg.alpha(0.14))
+                    }
+                    ("processes", "Failed" | "Timed out") => {
+                        (k.c.danger.fg, k.c.danger.fg.alpha(0.14))
+                    }
+                    ("processes", "Stopped" | "Finished") => (*MUTED, *SLATE),
+                    ("executors", "Busy") => (k.c.warning.fg, k.c.warning.fg.alpha(0.14)),
+                    ("executors", "Offline") => (*MUTED, *SLATE),
+                    _ => (*LIGHT, *ACTIVE),
+                };
+                entry = entry.child(
+                    text(status)
+                        .font(k.ty.text_xsmall)
+                        .color(ink)
+                        .fill(background)
+                        .px(7.)
+                        .py(3.)
+                        .radius(6.)
+                        .a11y_hidden(),
+                );
+            }
+            entry = entry.child(
+                rune::icon(
+                    if destructive {
+                        &crate::navigation::TRASH
+                    } else {
+                        k.glyph.caret_right
+                    },
+                    15.,
+                )
+                .color(if destructive { color } else { *MUTED })
+                .a11y_hidden(),
+            );
+            k.interactive(entry)
+                .hover(LIGHT.alpha(0.075))
+                .role("button")
+                .focusable(true)
+                .label(title)
+                .description(
+                    [status, c.description.as_str()]
+                        .into_iter()
+                        .filter(|v| !v.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · "),
+                )
+                .on_press(activate(command, &c.value, generation))
+        }
+        .border_sides([0., 0., 1., 0.], *LINE)
+        .key(format!("choice-{generation}-{}", c.value));
         let group = setting.map_or("", |s| s.group.as_str());
         if let Some((_, contents)) = groups.iter_mut().find(|(heading, _)| *heading == group) {
             contents.push(entry);

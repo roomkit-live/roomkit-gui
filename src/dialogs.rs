@@ -76,9 +76,14 @@ impl Dialogs {
             Event::Choices {
                 conversation,
                 command,
+                choices,
                 ..
             } => {
                 Some(conversation) == room
+                    && (self.hidden
+                        || !session
+                            .picker()
+                            .is_some_and(|p| p.refreshes(command, choices)))
                     && session
                         .snapshot()
                         .is_some_and(|s| s.commands.iter().any(|c| c.name == *command))

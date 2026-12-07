@@ -2,6 +2,152 @@ use super::*;
 use roomkit_tui::protocol::{Choice, PanelSection, PanelSpec, SettingRole};
 
 #[test]
+fn tool_switches_keep_the_filtered_list_scrolled_and_focused() {
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("mcp", "Servers"));
+    let (mut s, host) = state(snap);
+    let panel = |last_on| {
+        let actions = (0..30)
+            .map(|i| {
+                let checked = i == 29 && last_on;
+                Choice::new(format!("toggle-{i}"), format!("export-{i}"))
+                    .with_setting_switch("Tools", checked)
+            })
+            .collect();
+        PanelSpec::new("tools", "mcp", "MCP tools", "").with_actions(actions)
+    };
+    s.apply(Event::Panel {
+        conversation: "room".into(),
+        panel: panel(false),
+    });
+    s.dialogs.filter.replace_text("export");
+    let mut rt = Runtime::new(s, crate::view::window, (820., 560.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    let scroll = "settings-panel-tools";
+    let (x, y) = rt.find(scroll).unwrap();
+    rt.wheel(x, y, -10_000.);
+    for _ in 0..60 {
+        rt.frame(1. / 60.);
+    }
+    assert_eq!(rt.scroll_at_bottom(scroll), Some(true));
+    let switch = |rt: &Runtime<State>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.role == "switch" && e.label.as_deref() == Some("export-29"))
+            .unwrap()
+    };
+    let node = switch(&rt);
+    assert!(
+        node.visible[3] > 0.,
+        "switch bounds {:?}, rect {:?}, visible {:?}",
+        node.target,
+        node.rect,
+        node.visible
+    );
+    let [left, top, width, height] = node.visible;
+    let (x, y) = (left + width - 30., top + height / 2.);
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    let request = host.try_recv().unwrap();
+    assert_eq!(request.command, crate::view::invoke("mcp", "toggle-29"));
+    rt.state.apply(Event::PanelUpdated {
+        conversation: "room".into(),
+        panel: panel(true),
+    });
+    rt.state.apply(Event::Reply {
+        request: request.id,
+        error: None,
+    });
+    rt.invalidate();
+    rt.frame(0.);
+    assert_eq!(rt.state.dialogs.filter.text, "export");
+    assert_eq!(rt.scroll_at_bottom(scroll), Some(true));
+    assert_eq!(switch(&rt).visible[1], top);
+    assert!(switch(&rt).focused);
+    rt.key(rune::KeyEvent {
+        key: rune::Key::Text(" ".into()),
+        mods: Default::default(),
+    });
+    rt.frame(0.);
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("mcp", "toggle-29")
+    );
+}
+
+#[test]
+fn skills_reload_and_switch_keep_the_catalogue_open_while_the_name_opens_details() {
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("skills", "Skills"));
+    let (mut s, host) = state(snap);
+    let list = |enabled| Event::Choices {
+        conversation: "room".into(),
+        command: "skills".into(),
+        title: "Skills for Reviewer".into(),
+        choices: vec![
+            Choice::new("reload", "Reload skills").with_setting("", SettingRole::Refresh, ""),
+            Choice::new("open:review", "review")
+                .with_setting(
+                    "User",
+                    SettingRole::Row,
+                    if enabled { "enabled" } else { "disabled" },
+                )
+                .with_inline_switch(
+                    if enabled {
+                        "disable-review"
+                    } else {
+                        "enable-review"
+                    },
+                    enabled,
+                ),
+        ],
+    };
+    s.apply(list(false));
+    s.dialogs.filter.replace_text("review");
+    let mut rt = Runtime::new(s, crate::view::window, (680., 580.), Env::new(true, 1.));
+    rt.frame(0.);
+    let original = rt.state.dialogs.generation;
+    for (role, label, arg, checked) in [
+        ("button", "Reload skills", "reload", false),
+        (
+            "switch",
+            "Enable review for this agent",
+            "enable-review",
+            true,
+        ),
+        (
+            "switch",
+            "Enable review for this agent",
+            "disable-review",
+            false,
+        ),
+    ] {
+        press_role(&mut rt, role, label);
+        let request = host.try_recv().unwrap();
+        assert_eq!(request.command, crate::view::invoke("skills", arg));
+        rt.state.apply(Event::Reply {
+            request: request.id,
+            error: None,
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        assert!(rt.state.session.picker().is_some());
+        rt.state.apply(list(checked));
+        rt.invalidate();
+        rt.frame(0.);
+        assert_eq!(rt.state.dialogs.generation, original);
+        assert_eq!(rt.state.dialogs.filter.text, "review");
+    }
+    press_role(&mut rt, "button", "review");
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("skills", "open:review")
+    );
+}
+
+#[test]
 fn settings_menu_and_submenu_use_the_rail_typography() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     snap.commands.push(CommandSpec::new("agents", "Agents"));
