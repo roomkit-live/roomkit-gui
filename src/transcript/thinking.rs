@@ -45,7 +45,9 @@ pub(super) fn block(s: &State, snap: &Snapshot, t: &Thinking, k: &Kit) -> El {
                         s.session.toggle_tool_details(&actor, &run, &id);
                     }
                 })
-                .build(k),
+                .build(k)
+                .self_start()
+                .pl(0.0),
         );
     if expanded || open {
         let lines = if expanded { 100 } else { 3 };

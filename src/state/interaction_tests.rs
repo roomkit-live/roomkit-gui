@@ -1296,6 +1296,75 @@ fn task_actions_survive_refresh_and_leave_compact_details_for_the_room() {
 }
 
 #[test]
+fn reasoning_stays_at_the_transcript_margin_when_streaming_folded_and_expanded() {
+    use roomkit_tui::protocol::{ToolCall, ToolState};
+
+    for width in [540., 1440.] {
+        let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+        snap.items.push(Item::Message(Message::new(
+            "intro",
+            "agent",
+            "Checking files.",
+        )));
+        let (mut s, _host) = state(snap);
+        s.apply(Event::RunStarted {
+            conversation: "room".into(),
+            run: "turn".into(),
+            answers: None,
+        });
+        s.apply(Event::ThinkingDelta {
+            conversation: "room".into(),
+            actor: "agent".into(),
+            run: "turn".into(),
+            text: "Checking the file list.".into(),
+        });
+        let mut rt = Runtime::new(s, crate::view::window, (width, 740.), Env::new(true, 1.));
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.);
+        let check = |rt: &Runtime<State>, prefix: &str, show_text| {
+            let nodes = rt.elements();
+            let message = nodes
+                .iter()
+                .find(|e| e.key.as_deref() == Some("msg-agent-intro"))
+                .unwrap();
+            let button = nodes
+                .iter()
+                .find(|e| {
+                    e.role == "button" && e.label.as_deref().is_some_and(|l| l.starts_with(prefix))
+                })
+                .unwrap();
+            assert!((button.rect[0] - message.rect[0]).abs() < 1.);
+            assert!(
+                button.rect[2] < message.rect[2] / 2.,
+                "Button spans the transcript: {:?}",
+                button.rect
+            );
+            assert_eq!(
+                nodes
+                    .iter()
+                    .any(|e| !e.exiting && e.text.as_deref() == Some("Checking the file list.")),
+                show_text
+            );
+            button.label.clone().unwrap()
+        };
+        check(&rt, "Thinking", true);
+        rt.state.apply(Event::Item {
+            conversation: "room".into(),
+            item: Item::Tool {
+                actor: "agent".into(),
+                run: "turn".into(),
+                call: ToolCall::new("read", "read", Default::default(), ToolState::Succeeded),
+            },
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        let label = check(&rt, "Thought for", false);
+        press_label(&mut rt, &label);
+        check(&rt, "Thought for", true);
+    }
+}
+
+#[test]
 fn activity_waits_for_observed_output_and_tool_execution() {
     use roomkit_tui::protocol::{ToolCall, ToolState};
 

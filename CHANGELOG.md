@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Reasoning disclosures align with the left edge of the conversation while streaming and after completion.
+
 - The background process monitor groups running and finished commands, with a responsive inspector for execution details and selectable, copyable output streams.
 
 - Voice, MCP, Skills and Diagnostics have dedicated navigation and responsive settings pages. Structured reports support status indicators and copying the displayed diagnostics.
