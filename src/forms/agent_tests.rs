@@ -282,3 +282,63 @@ fn choosing_a_model_preserves_the_draft_and_opens_the_library_after_save() {
         crate::view::invoke("models", "")
     );
 }
+
+#[test]
+fn mcp_auth_selection_shows_its_own_fields_and_advanced_keeps_the_draft() {
+    let (client, host) = connection(NonZeroUsize::MIN);
+    let mut s = State::connected(client, SessionObserver::default(), Default::default());
+    let mut snapshot = Snapshot::new("room", "Workspace", Actor::new("code", "Code"));
+    snapshot
+        .commands
+        .push(CommandSpec::new("mcp", "MCP servers"));
+    s.apply(Event::Snapshot(snapshot));
+    s.apply(Event::Form {
+        conversation: "room".into(),
+        form: FormSpec::new(
+            "server",
+            "mcp",
+            "MCP HTTP server",
+            vec![
+                FormField::new("url", "Endpoint URL", FieldKind::Text)
+                    .with_value("https://example.org/mcp"),
+                FormField::new(
+                    "auth",
+                    "Authentication",
+                    FieldKind::Choice {
+                        choices: vec![
+                            Choice::new("none", "Public"),
+                            Choice::new("oauth2", "OAuth 2.0"),
+                        ],
+                    },
+                ),
+                FormField::new("client_id", "OAuth client", FieldKind::Text)
+                    .when_choice("auth", "oauth2"),
+                FormField::new(
+                    "next",
+                    "On submit",
+                    FieldKind::Choice {
+                        choices: vec![
+                            Choice::new("save", "Save"),
+                            Choice::new("advanced", "Advanced settings"),
+                        ],
+                    },
+                ),
+            ],
+        ),
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (1050., 860.), Env::new(true, 1.));
+    rt.frame(0.);
+    let key = format!("field-{}-2", rt.state.dialogs.generation);
+    assert!(rt.find(&key).is_none());
+    rt.state.dialogs.edits[1].replace_text("oauth2");
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(rt.find(&key).is_some());
+    click(&mut rt, "mcp-edit-mode");
+    let Command::SubmitForm { values, .. } = host.try_recv().unwrap().command else {
+        panic!("Expected a form submission")
+    };
+    assert_eq!(values.get("next"), Some("advanced"));
+    assert_eq!(values.get("auth"), Some("oauth2"));
+    assert_eq!(values.get("url"), Some("https://example.org/mcp"));
+}

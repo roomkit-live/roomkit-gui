@@ -4,7 +4,7 @@ use crate::theme::{INK, LINE, MUTED, NAVY, caption, list_row, primary};
 use crate::view::{body, markdown, sheet};
 use roomkit_tui::protocol::{Choice, Command, FieldKind, FormField, FormSpec, FormValues};
 use rune::{El, TextEdit, col, icon, row, text};
-use rune_kit::{Field, Kit, TextArea, TextInput};
+use rune_kit::{Button, Field, Kit, TextArea, TextInput};
 
 mod agent;
 pub(crate) mod models;
@@ -20,12 +20,33 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     } else {
         dismiss(&spec.command, cancel, generation, k)
     };
-    let actions = row()
-        .center_y()
-        .gap(8.0)
+    let mut actions = row().center_y().gap(8.0);
+    if spec.command == "mcp"
+        && let Some(next) = spec.fields.iter().find(|field| field.name == "next")
+        && let FieldKind::Choice { choices } = &next.kind
+        && let Some(mode) = choices
+            .iter()
+            .find(|choice| matches!(choice.value.as_str(), "advanced" | "simple"))
+    {
+        let value = mode.value.clone();
+        actions = actions.child(
+            Button::new(&mode.label)
+                .on_press(move |s: &mut State| {
+                    if visible(s, generation) && s.dialogs.saved_form.is_none() {
+                        submit_form(s, Some(&value));
+                    }
+                })
+                .build(k)
+                .key("mcp-edit-mode")
+                .disabled(busy),
+        );
+    }
+    let actions = actions
         .child(
             primary(if spec.command == "message" {
                 "Send"
+            } else if spec.command == "mcp" {
+                "Save and connect"
             } else {
                 "Save"
             })
@@ -56,6 +77,9 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
             });
         }
         for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+            if !field_visible(s, spec, field) {
+                continue;
+            }
             fields = fields.child(
                 field_view(s, field, edit, index, &field.help, k)
                     .py(6.0)
@@ -83,6 +107,15 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
     })
 }
 
+fn field_visible(s: &State, spec: &FormSpec, field: &FormField) -> bool {
+    field.when_choice.as_ref().is_none_or(|(name, value)| {
+        spec.fields
+            .iter()
+            .zip(&s.dialogs.edits)
+            .any(|(f, e)| f.name == *name && e.text == *value)
+    })
+}
+
 fn settings_form(
     s: &State,
     spec: &FormSpec,
@@ -94,13 +127,16 @@ fn settings_form(
 ) -> El {
     let mut groups: Vec<(&str, Vec<El>)> = Vec::new();
     for (index, (field, edit)) in spec.fields.iter().zip(&s.dialogs.edits).enumerate() {
+        if (spec.command == "mcp" && field.name == "next") || !field_visible(s, spec, field) {
+            continue;
+        }
         let group = match (spec.command.as_str(), field.name.as_str()) {
             ("executors", "schedule" | "group" | "url") => "Send tasks from this workspace",
             ("executors", _) => "Run this machine as a worker",
             ("voice", _) => "Profile",
-            ("mcp", "id" | "url" | "program" | "args") => "Server",
-            ("mcp", "environment" | "bearer_env" | "headers") => "Environment and credentials",
-            ("mcp", "timeout") => "Connection timeout",
+            ("mcp", "label" | "command" | "url" | "program" | "args") => "Server",
+            ("mcp", "environment" | "headers" | "timeout") => "Connection options",
+            ("mcp", _) => "Authentication",
             _ => "Settings",
         };
         let control = field_view(s, field, edit, index, &field.help, k)
@@ -358,6 +394,10 @@ fn field_edit(s: &mut State, generation: u64, index: usize) -> &mut TextEdit {
 }
 
 fn save_form(s: &mut State) {
+    submit_form(s, None);
+}
+
+fn submit_form(s: &mut State, next: Option<&str>) {
     if s.dialogs.saved_form.is_some() || s.dialogs.form_done {
         return;
     }
@@ -367,13 +407,20 @@ fn save_form(s: &mut State) {
     s.dialogs.validate_fields = true;
     let mut values = FormValues::new();
     for (field, edit) in form.fields.iter().zip(&s.dialogs.edits) {
-        if field_error(field, edit).is_some() {
+        if field_visible(s, form, field) && next.is_none() && field_error(field, edit).is_some() {
             if agent::is_profile(s, form) {
                 s.dialogs.agent_tab = AgentTab::for_field(&field.name);
             }
             return;
         }
-        values.insert(&field.name, &edit.text);
+        values.insert(
+            &field.name,
+            if field.name == "next" {
+                next.unwrap_or(&edit.text)
+            } else {
+                &edit.text
+            },
+        );
     }
     s.dialogs.saved_form = s.send(Command::SubmitForm {
         name: form.command.clone(),
