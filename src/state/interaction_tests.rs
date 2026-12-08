@@ -20,6 +20,54 @@ fn state(snapshot: Snapshot) -> (State, Host) {
 }
 
 #[test]
+fn native_picker_stages_in_the_open_conversation_and_discards_a_late_answer() {
+    let mut snap = Snapshot::new("first", "Project", Actor::new("agent", "Agent"));
+    snap.can_attach_images = true;
+    let (mut s, _host) = state(snap);
+    s.presentation.composer = Some(crate::presentation::Composer {
+        placeholder: "Message",
+        render: |view| {
+            rune::row()
+                .child(view.editor)
+                .child(view.attach_image.unwrap())
+        },
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (960., 700.), Env::new(true, 1.));
+    rt.frame(0.);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/roomkit-mark-512.png");
+    let open = |rt: &mut Runtime<State>| {
+        let (x, y) = rt.find("attach-image").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+        assert!(rt.file_dialog_handles());
+    };
+    open(&mut rt);
+    rt.resolve_file_dialog(Some(path.clone())).unwrap();
+    rt.frame(1. / 60.);
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while rt.state.session.images().is_empty() {
+        crate::image_picker::poll(&mut rt.state);
+        assert!(
+            std::time::Instant::now() < limit,
+            "file did not reach the composer"
+        );
+        std::thread::yield_now();
+    }
+    assert_eq!(rt.state.session.images()[0].name, "roomkit-mark-512.png");
+    rt.invalidate();
+    rt.frame(2. / 60.);
+    open(&mut rt);
+    let mut second = Snapshot::new("second", "Project", Actor::new("agent", "Agent"));
+    second.can_attach_images = true;
+    rt.state.apply(Event::Snapshot(second));
+    rt.resolve_file_dialog(Some(path)).unwrap();
+    rt.frame(2. / 60.);
+    assert!(rt.state.image_pick.is_none());
+    assert!(rt.state.session.images().is_empty());
+}
+
+#[test]
 fn setup_opens_the_advertised_command_and_a_ready_snapshot_restores_the_editor() {
     let mut snap = Snapshot::new("room", "Project", Actor::new("code", "Code"));
     let mut step = CommandSpec::new("connect", "Choose your model.");
