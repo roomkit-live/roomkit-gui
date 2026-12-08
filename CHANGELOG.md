@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Opening history, confirming a close or dismissing a notification preserves the identity of the surrounding workspace controls.
+
 - Reasoning disclosures align with the left edge of the conversation while streaming and after completion.
 
 - The background process monitor groups running and finished commands, with a responsive inspector for execution details and selectable, copyable output streams.

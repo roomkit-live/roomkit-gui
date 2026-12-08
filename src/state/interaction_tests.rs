@@ -1433,18 +1433,30 @@ fn error_banner_reserves_space_and_dismisses_without_leaving_the_conversation() 
     for width in [530., 1300.] {
         let (mut state, host) = state(snap.clone());
         state.edit.replace_text("Unsent draft");
-        state.apply(Event::Notice {
-            conversation: "room".into(),
-            text: format!("Model unavailable. {} /model", "word ".repeat(120)),
-            error: true,
-        });
         let mut rt = Runtime::new(
             state,
             crate::view::window,
             (width, 560.),
             Env::new(true, 1.),
         );
+        rt.set_system_reduced_motion(true);
         rt.frame(0.);
+        let composer_path = |rt: &Runtime<State>| {
+            rt.elements()
+                .into_iter()
+                .find(|e| e.key.as_deref() == Some("composer") && !e.exiting)
+                .unwrap()
+                .path
+        };
+        let original = composer_path(&rt);
+        rt.state.apply(Event::Notice {
+            conversation: "room".into(),
+            text: format!("Model unavailable. {} /model", "word ".repeat(120)),
+            error: true,
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        assert_eq!(composer_path(&rt), original);
         let elements = rt.elements();
         let banner = elements
             .iter()
@@ -1465,6 +1477,7 @@ fn error_banner_reserves_space_and_dismisses_without_leaving_the_conversation() 
         rt.pointer_up(x, y);
         rt.frame(0.);
         assert!(rt.find("dismiss-notification").is_none());
+        assert_eq!(composer_path(&rt), original);
         assert_eq!(rt.state.edit.text, "Unsent draft");
         assert!(host.try_recv().is_err());
     }

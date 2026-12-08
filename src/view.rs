@@ -149,7 +149,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     let main = if (configuring || show_history) && crate::voice::status(s).is_none() {
         main
     } else {
-        main.child(band)
+        main.child(band.key("workspace-header"))
     };
     let details = if !modal && show_details {
         crate::sidebar::details(s, snap, k)
@@ -215,9 +215,16 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
     let rail = navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer);
     let mut main = main.key("workspace");
     if let Some(notification) = crate::notification::banner(s, height, k) {
-        main = main.child(notification);
+        main = main.child(notification.key("workspace-notification"));
     }
-    let main = main.child(space.min_h(0.).grow(1.));
+    let main = main.child(
+        col()
+            .key("workspace-content")
+            .w_full()
+            .min_h(0.)
+            .grow(1.)
+            .child(space.min_h(0.).grow(1.)),
+    );
     let mut shell = if s.rail.overlay() {
         shell
             .child(rune::el().key("rail-space").w(reserved).min_w(reserved))
