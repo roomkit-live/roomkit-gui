@@ -72,9 +72,21 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
         .child(el().grow(1.0))
 }
 
+pub(super) fn connected_composer(s: &State, snap: &Snapshot, width: f32) -> El {
+    let editor = composer::composer(s, snap, &s.kit, width);
+    if s.session.images().is_empty() {
+        editor
+    } else {
+        col()
+            .w_full()
+            .child(composer::work_actions(row(), s, snap, &s.kit))
+            .child(editor)
+    }
+}
+
 fn prompt(s: &State, snap: &Snapshot, width: f32) -> El {
     if s.presentation.composer.is_some() {
-        return composer::composer(s, snap, &s.kit, width);
+        return connected_composer(s, snap, width);
     }
     let k = &s.kit;
     let send = IconButton::new(&glyphs::ARROW_RIGHT)

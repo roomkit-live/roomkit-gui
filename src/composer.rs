@@ -28,34 +28,20 @@ static EFFORT: Icon = Icon {
 };
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
-    if let Some(layout) = s.presentation.composer {
-        let field = TextArea::new(&s.edit)
-            .plain()
-            .auto_grow(1, 6)
-            .wrap_anywhere()
-            .scroll_bar(true)
-            .placeholder(layout.placeholder);
-        let view = crate::ComposerView {
-            editor: editor(s, field, k),
-            send: IconButton::new(&rune_kit::glyphs::ARROW_RIGHT)
-                .label("Send")
-                .help("Send message (Enter)")
-                .variant(IconButtonVariant::Contrast)
-                .on_press(State::submit)
-                .disabled(!can_send(s) || s.session.sends_after_interruption())
-                .build(k)
-                .key("send"),
-            has_input: can_send(s),
-            voice: crate::voice::controls(s, snap, k, width < 680.),
-        };
-        return input::with_choices(col().w_full().min_w(0.), s, k).child((layout.render)(view));
-    }
-    let send = IconButton::new(&RETURN)
+    let layout = s.presentation.composer;
+    let placeholder = layout.map_or("Reply…", |layout| layout.placeholder);
+    let (glyph, variant) = if layout.is_some() {
+        (&rune_kit::glyphs::ARROW_RIGHT, IconButtonVariant::Contrast)
+    } else {
+        (&RETURN, IconButtonVariant::GhostMuted)
+    };
+    let has_input = can_send(s);
+    let send = IconButton::new(glyph)
         .label("Send")
         .help("Send message (Enter)")
-        .variant(IconButtonVariant::GhostMuted)
+        .variant(variant)
         .on_press(State::submit)
-        .disabled(!can_send(s) || s.session.sends_after_interruption())
+        .disabled(!has_input || s.session.sends_after_interruption())
         .build(k)
         .key("send");
     let field = TextArea::new(&s.edit)
@@ -63,18 +49,8 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         .auto_grow(1, 6)
         .wrap_anywhere()
         .scroll_bar(true)
-        .placeholder("Reply…");
-    let input = row()
-        .w_full()
-        .min_w(0.0)
-        .center_y()
-        .px(6.0)
-        .py(2.0)
-        .radius(14.0)
-        .fill(*SLATE)
-        .border(1.0, *LINE)
-        .child(editor(s, field, k).grow(1.0).min_w(0.0))
-        .child(send);
+        .placeholder(placeholder);
+    let field = editor(s, field, k);
     let mut composer = col().w_full().min_w(0.0).gap(4.0);
     if s.session.sends_after_interruption() {
         composer = composer.child(caption(
@@ -87,7 +63,28 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     {
         composer = composer.child(caption("Enter sends to the running turn at its next step."));
     }
-    input::with_choices(composer, s, k)
+    let composer = input::with_choices(composer, s, k);
+    if let Some(layout) = layout {
+        return composer.child((layout.render)(crate::ComposerView {
+            editor: field,
+            send,
+            has_input,
+            voice: crate::voice::controls(s, snap, k, width < 680.),
+        }));
+    }
+    let input = row()
+        .w_full()
+        .min_w(0.)
+        .center_y()
+        .gap(6.)
+        .px(6.)
+        .py(2.)
+        .radius(14.)
+        .fill(*SLATE)
+        .border(1., *LINE)
+        .child(field.grow(1.).min_w(0.))
+        .child(send);
+    composer
         .child(input)
         .child(reply_toolbar(s, snap, k, width))
 }
