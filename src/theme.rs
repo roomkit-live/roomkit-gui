@@ -17,17 +17,46 @@ fn swatch(rgb: u32) -> Color {
     }
 }
 
-pub static NAVY: LazyLock<Color> = LazyLock::new(|| swatch(0x0f172a));
-pub static RAIL: LazyLock<Color> = LazyLock::new(|| swatch(0x111c31));
-pub static SLATE: LazyLock<Color> = LazyLock::new(|| swatch(0x1e293b));
-pub static LINE: LazyLock<Color> = LazyLock::new(|| swatch(0x334155));
-pub static INK: LazyLock<Color> = LazyLock::new(|| swatch(0xf1f5f9));
-pub static MUTED: LazyLock<Color> = LazyLock::new(|| swatch(0x94a3b8));
-pub static INDIGO: LazyLock<Color> = LazyLock::new(|| swatch(0x6366f1));
-pub static LIGHT: LazyLock<Color> = LazyLock::new(|| swatch(0xa5b4fc));
-pub static CYAN: LazyLock<Color> = LazyLock::new(|| swatch(0x06b6d4));
+// Rendering is synchronous. Scope the tokens to this window, including nested renders.
+thread_local! { static LIGHT_SCHEME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
-pub static ACTIVE: LazyLock<Color> = LazyLock::new(|| swatch(0x263153));
+pub(crate) fn with_scheme<T>(light: bool, render: impl FnOnce() -> T) -> T {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            LIGHT_SCHEME.set(self.0);
+        }
+    }
+    let _restore = Restore(LIGHT_SCHEME.replace(light));
+    render()
+}
+
+pub(crate) struct Swatch(LazyLock<[Color; 2]>);
+impl std::ops::Deref for Swatch {
+    type Target = Color;
+    fn deref(&self) -> &Color {
+        &self.0[usize::from(LIGHT_SCHEME.get())]
+    }
+}
+
+macro_rules! swatches {
+    ($($name:ident: $dark:literal, $light:literal;)*) => {$(
+        pub(crate) static $name: Swatch = Swatch(LazyLock::new(|| [swatch($dark), swatch($light)]));
+    )*};
+}
+
+swatches! {
+    NAVY: 0x0f172a, 0xf9fafb;
+    RAIL: 0x111c31, 0xffffff;
+    SLATE: 0x1e293b, 0xf1f2f7;
+    LINE: 0x334155, 0xe2e4ea;
+    INK: 0xf1f5f9, 0x14151d;
+    MUTED: 0x94a3b8, 0x60677c;
+    INDIGO: 0x6366f1, 0x5045d8;
+    LIGHT: 0xa5b4fc, 0x4e42d2;
+    CYAN: 0x06b6d4, 0x167289;
+    ACTIVE: 0x263153, 0xeeedfa;
+}
 
 pub fn kit() -> Kit {
     let mut k = Kit::from_palette_focus(

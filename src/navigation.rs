@@ -124,7 +124,7 @@ fn item(
 }
 
 pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
-    if s.navigation_locked() {
+    if !s.presentation.navigation.commands || s.navigation_locked() {
         return;
     }
     s.leave_dialog();
@@ -144,8 +144,13 @@ pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
     );
 }
 
-fn toggle_history(s: &mut State, tx: &mut Tx) {
-    if s.navigation_locked() {
+pub(crate) fn toggle_history(s: &mut State, tx: &mut Tx) {
+    if s.navigation_locked()
+        || !s
+            .session
+            .snapshot()
+            .is_some_and(|snap| crate::history::offered(s, snap))
+    {
         return;
     }
     s.leave_dialog();
@@ -197,6 +202,15 @@ fn host_active(s: &State, name: &str) -> bool {
         && (s.session.picker().is_some_and(|p| p.command() == name)
             || s.session.form().is_some_and(|f| f.spec().command == name)
             || s.session.panel().is_some_and(|p| p.spec().command == name))
+}
+
+pub(crate) fn show_conversation(s: &mut State, tx: &mut Tx) {
+    if !s.navigation_locked() {
+        s.leave_dialog();
+        s.page = Page::Conversation;
+        s.details = Some(false);
+        tx.focus_when_shown("composer", false);
+    }
 }
 
 fn toggle_details(s: &mut State, showing: bool) {
@@ -297,14 +311,7 @@ pub fn rail(
                     && !s.closing
                     && !(width < 1000. && show_details),
                 k,
-                |s, tx| {
-                    if !s.navigation_locked() {
-                        s.leave_dialog();
-                        s.page = Page::Conversation;
-                        s.details = Some(false);
-                        tx.focus_when_shown("composer", false);
-                    }
-                },
+                show_conversation,
             )
             .disabled(locked),
         );
@@ -324,19 +331,21 @@ pub fn rail(
     } else if !history && offered("resume") {
         bar = bar.child(host_item("resume", "Session history", &HISTORY));
     }
-    bar = bar.child(
-        item(
-            "Commands",
-            &COMMAND,
-            compact,
-            s.page == Page::Commands,
-            k,
-            toggle_commands,
-        )
-        .disabled(locked),
-    );
+    if s.presentation.navigation.commands {
+        bar = bar.child(
+            item(
+                "Commands",
+                &COMMAND,
+                compact,
+                s.page == Page::Commands,
+                k,
+                toggle_commands,
+            )
+            .disabled(locked),
+        );
+    }
     // A replacement snapshot can precede its details update by one frame.
-    if s.session.sidebar().is_some() || history {
+    if s.presentation.navigation.details && (s.session.sidebar().is_some() || history) {
         bar = bar.child(
             item(
                 "Details",
@@ -369,10 +378,12 @@ pub fn rail(
     } else {
         outer
     };
-    let mut rail = outer
-        .child(bar)
-        .child(el().key("settings-divider").w_full().h(1.).fill(*LINE))
-        .child(settings::menu(s, snap, compact, k, layer));
+    let mut rail = outer.child(bar);
+    if s.presentation.navigation.settings {
+        rail = rail
+            .child(el().key("settings-divider").w_full().h(1.).fill(*LINE))
+            .child(settings::menu(s, snap, compact, k, layer));
+    }
     if hover {
         rail = rail
             .on_hover_change(|s: &mut State, inside, _| s.rail.hovered = inside)

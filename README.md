@@ -78,6 +78,18 @@ release the conversation. Choose the entry point for the controls you supply.
 | `run_with_workspace` | Also accepts a host callback for confirmed deletion. The host checks access and removes the data. |
 | `Workspace::with_choice_roles` | Lets the host distinguish existing profiles, creation, selection and deletion in catalogues. Other choices use the standard picker. |
 
+Build a conversation-only window with `Workspace::default().with_history(loader)`.
+`with_navigation` selects the command catalogue, settings and details separately.
+Slash commands continue to follow the protocol commands advertised by the host.
+
+`with_welcome` receives the available width and the connected composer. Return a
+Rune element to arrange the empty page. Required host setup still takes precedence.
+`with_sidebar` accepts an expanded width and a renderer. Use `SidebarView::button`
+to bind new, history and conversation actions. The sidebar adapts to narrow windows
+independently of the standard rail's saved layout. `with_composer` supplies the
+native editor and send control to a host layout. `with_light_theme` applies to
+the window, transcript and built-in pages.
+
 ## Crate layout
 
 This repository contains one library crate. Its public API is in

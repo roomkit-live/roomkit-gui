@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Hosts can supply native welcome, sidebar and message composer views, select a light theme and choose which built-in navigation controls to show.
+
 - Opening history, confirming a close or dismissing a notification preserves the identity of the surrounding workspace controls.
 
 - Reasoning disclosures align with the left edge of the conversation while streaming and after completion.

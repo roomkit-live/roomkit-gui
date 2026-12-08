@@ -25,6 +25,7 @@ pub(crate) struct State {
     client: Option<Client>,
     pub session: Session,
     pub kit: rune_kit::Kit,
+    pub presentation: crate::presentation::Presentation,
     pub brand: Option<crate::theme::Brand>,
     pub app_title: &'static str,
     pub tools: crate::ToolPresentations,
@@ -67,6 +68,7 @@ impl Default for State {
         Self {
             client: None,
             kit: crate::theme::kit(),
+            presentation: Default::default(),
             brand: None,
             app_title: "RoomKit",
             tools: Default::default(),

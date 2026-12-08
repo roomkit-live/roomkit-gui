@@ -10,6 +10,7 @@ mod menus;
 mod model_library;
 mod navigation;
 mod notification;
+mod presentation;
 mod processes;
 mod questions;
 mod removal;
@@ -24,10 +25,13 @@ mod welcome;
 
 pub use history::HistoryLoader;
 pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
+pub use presentation::{ComposerView, NavigationOptions, SidebarAction, SidebarView, WelcomeView};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
+pub use rune;
 pub use rune::set_app_id;
 use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
+pub use rune_kit;
 use state::State;
 use std::io;
 
@@ -43,7 +47,7 @@ pub fn run(
     observer: SessionObserver,
     tools: ToolPresentations,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, |_| {})
+    Workspace::default().run(title, client, observer, tools)
 }
 
 /// Run a window with a searchable project history. The host lists readable
@@ -55,9 +59,9 @@ pub fn run_with_history(
     tools: ToolPresentations,
     history: HistoryLoader,
 ) -> io::Result<()> {
-    run_window(title, client, observer, tools, move |s| {
-        s.history = Some(history::History::new(history))
-    })
+    Workspace::default()
+        .with_history(history)
+        .run(title, client, observer, tools)
 }
 
 /// Open a window with searchable history and confirmed permanent deletion.
@@ -73,9 +77,11 @@ pub fn run_with_workspace(
 }
 
 /// Host integrations for a desktop workspace.
+#[derive(Default)]
 pub struct Workspace {
-    history: HistoryLoader,
-    remove: HistoryRemoval,
+    history: Option<HistoryLoader>,
+    remove: Option<HistoryRemoval>,
+    presentation: presentation::Presentation,
     folder_field: Option<(&'static str, &'static str)>,
     removal_note: Option<&'static str>,
     choices: Option<ChoiceStyler>,
@@ -91,18 +97,52 @@ impl Workspace {
     /// Supply the catalogue and its confirmed deletion handler.
     pub fn new(history: HistoryLoader, remove: HistoryRemoval) -> Self {
         Self {
-            history,
-            remove,
-            folder_field: None,
-            removal_note: None,
-            choices: None,
-            editor: None,
-            actions: None,
-            model_search: None,
-            task_rooms: false,
-            agent_tools: Vec::new(),
-            italic: None,
+            remove: Some(remove),
+            ..Self::default().with_history(history)
         }
+    }
+
+    /// Enable the host's searchable catalogue independently of deletion.
+    pub fn with_history(mut self, history: HistoryLoader) -> Self {
+        self.history = Some(history);
+        self
+    }
+
+    /// Choose which built-in navigation controls are visible.
+    pub fn with_navigation(mut self, options: NavigationOptions) -> Self {
+        self.presentation.navigation = options;
+        self
+    }
+
+    /// Use a light window and matching RoomKit controls.
+    pub fn with_light_theme(mut self) -> Self {
+        self.presentation.light = true;
+        self
+    }
+
+    /// Render the empty conversation using the shared message composer.
+    pub fn with_welcome(mut self, render: impl Fn(WelcomeView) -> rune::El + 'static) -> Self {
+        self.presentation.welcome = Some(Box::new(render));
+        self
+    }
+
+    /// Supply the sidebar and its preferred width. Narrow windows use an icon rail.
+    pub fn with_sidebar(mut self, width: f32, render: fn(SidebarView<'_>) -> rune::El) -> Self {
+        self.presentation.sidebar = Some(presentation::Sidebar { width, render });
+        self
+    }
+
+    /// Arrange the native editor and send control on the welcome page and in conversations.
+    pub fn with_composer(
+        mut self,
+        placeholder: &'static str,
+        render: fn(ComposerView) -> rune::El,
+    ) -> Self {
+        self.presentation.composer = Some(presentation::Composer {
+            placeholder,
+            render,
+        });
+        self
     }
 
     /// Offer the native directory picker alongside this host form's text field.
@@ -174,19 +214,27 @@ impl Workspace {
         observer: SessionObserver,
         tools: ToolPresentations,
     ) -> io::Result<()> {
-        run_window(title, client, observer, tools, move |s| {
-            s.history = Some(history::History::new(self.history));
-            s.folder_field = self.folder_field;
-            s.removal_note = self.removal_note;
-            s.prepare_removal = Some(self.remove);
-            s.choice_roles = self.choices;
-            s.profile_editor = self.editor;
-            s.profile_actions = self.actions;
-            s.model_search = self.model_search;
-            s.task_rooms = self.task_rooms;
-            s.agent_tools = self.agent_tools;
-            s.italic_messages = self.italic;
-        })
+        run_window(
+            title,
+            client,
+            observer,
+            tools,
+            self.presentation.light,
+            move |s| {
+                s.history = self.history.map(history::History::new);
+                s.presentation = self.presentation;
+                s.folder_field = self.folder_field;
+                s.removal_note = self.removal_note;
+                s.prepare_removal = self.remove;
+                s.choice_roles = self.choices;
+                s.profile_editor = self.editor;
+                s.profile_actions = self.actions;
+                s.model_search = self.model_search;
+                s.task_rooms = self.task_rooms;
+                s.agent_tools = self.agent_tools;
+                s.italic_messages = self.italic;
+            },
+        )
     }
 }
 
@@ -195,6 +243,7 @@ fn run_window(
     client: Client,
     observer: SessionObserver,
     tools: ToolPresentations,
+    light: bool,
     configure: impl FnOnce(&mut State) + 'static,
 ) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
@@ -215,10 +264,15 @@ fn run_window(
     // thread while on-device inference is running. Use wgpu's Metal presenter.
     App::new(spec)
         .gpu_backend(rune::GpuBackend::Wgpu)
-        .color_scheme(rune::ColorScheme::Dark)
+        .color_scheme(if light {
+            rune::ColorScheme::Light
+        } else {
+            rune::ColorScheme::Dark
+        })
         .args([])
         .init(move || {
             let mut state = State::connected(client, observer, tools);
+            state.kit = theme::with_scheme(light, theme::kit);
             state.rail = navigation::Rail::load();
             state.app_title = title;
             configure(&mut state);

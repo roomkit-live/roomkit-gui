@@ -1482,3 +1482,89 @@ fn error_banner_reserves_space_and_dismisses_without_leaving_the_conversation() 
         assert!(host.try_recv().is_err());
     }
 }
+
+#[test]
+fn auxiliary_navigation_can_be_hidden_independently_of_history_and_slash_commands() {
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    for name in ["resume", "new", "rename"] {
+        snap.commands.push(CommandSpec::new(name, name));
+    }
+    let (mut s, _host) = state(snap.clone());
+    s.history = Some(crate::history::History::new(Box::new(|_| {
+        std::sync::mpsc::channel().1
+    })));
+    let mut rt = Runtime::new(s, crate::view::window, (620., 720.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    for (commands, settings, details) in [
+        (true, true, true),
+        (false, true, false),
+        (true, false, true),
+        (false, false, false),
+    ] {
+        rt.state.presentation.navigation = crate::NavigationOptions {
+            commands,
+            settings,
+            details,
+        };
+        rt.invalidate();
+        rt.frame(0.);
+        let visible = |label: &str| {
+            rt.elements()
+                .iter()
+                .any(|e| !e.exiting && e.role == "button" && e.label.as_deref() == Some(label))
+        };
+        assert_eq!(visible("Commands"), commands);
+        assert_eq!(visible("Settings"), settings);
+        assert_eq!(visible("Details"), details);
+        assert!(visible("Conversations") && visible("New conversation"));
+    }
+    press_label(&mut rt, "Conversations");
+    assert!(rt.find("history-search").is_some());
+    press_label(&mut rt, "Back to conversation");
+    snap.items
+        .push(Item::Message(Message::new("1", "agent", "Hi")));
+    rt.state.apply(Event::Snapshot(snap));
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(rt.find("reply-settings").is_none());
+    assert!(rt.find("composer").is_some());
+}
+
+#[test]
+fn a_host_welcome_keeps_the_editor_and_defers_to_required_setup() {
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    let (mut s, host) = state(snap.clone());
+    s.presentation.welcome = Some(Box::new(|view| {
+        rune::col()
+            .child(rune::text("Custom welcome"))
+            .child(view.composer)
+    }));
+    let mut rt = Runtime::new(s, crate::view::window, (1200., 760.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    let welcome = |rt: &Runtime<State>| {
+        rt.elements()
+            .iter()
+            .any(|e| !e.exiting && e.text.as_deref() == Some("Custom welcome"))
+    };
+    assert!(welcome(&rt) && rt.find("composer").is_some());
+    let mut setup = CommandSpec::new("connect", "Choose a model");
+    setup.setup_label = Some("Connect".into());
+    snap.commands.push(setup);
+    rt.state.apply(Event::Snapshot(snap.clone()));
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(!welcome(&rt));
+    press_label(&mut rt, "Connect");
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("connect", "")
+    );
+    snap.commands.clear();
+    snap.items
+        .push(Item::Message(Message::new("1", "agent", "Reply")));
+    rt.state.apply(Event::Snapshot(snap));
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(!welcome(&rt) && rt.find("composer").is_some());
+}

@@ -28,6 +28,28 @@ static EFFORT: Icon = Icon {
 };
 
 pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
+    if let Some(layout) = s.presentation.composer {
+        let field = TextArea::new(&s.edit)
+            .plain()
+            .auto_grow(1, 6)
+            .wrap_anywhere()
+            .scroll_bar(true)
+            .placeholder(layout.placeholder);
+        let view = crate::ComposerView {
+            editor: editor(s, field, k),
+            send: IconButton::new(&rune_kit::glyphs::ARROW_RIGHT)
+                .label("Send")
+                .help("Send message (Enter)")
+                .variant(IconButtonVariant::Contrast)
+                .on_press(State::submit)
+                .disabled(!can_send(s) || s.session.sends_after_interruption())
+                .build(k)
+                .key("send"),
+            has_input: can_send(s),
+            voice: crate::voice::controls(s, snap, k, width < 680.),
+        };
+        return input::with_choices(col().w_full().min_w(0.), s, k).child((layout.render)(view));
+    }
     let send = IconButton::new(&RETURN)
         .label("Send")
         .help("Send message (Enter)")
@@ -73,7 +95,7 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
 fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     let compact = width < 680.0;
     let mut settings = row().min_w(0.0).w(0.0).grow(1.0).center_y();
-    if compact {
+    if compact && s.presentation.navigation.settings {
         let room = snap.conversation.clone();
         settings = settings.child(
             IconButton::new(&SETTINGS)
@@ -91,7 +113,7 @@ fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
                 .build(k)
                 .key("reply-settings"),
         );
-    } else {
+    } else if s.presentation.navigation.settings {
         settings = settings.child(actions(s, snap, k, Toolbar::Conversation));
     }
     let mut call = row().w(0.0).min_w(0.0).grow(1.0).center_y().justify_end();
@@ -272,6 +294,13 @@ pub(super) fn actions(s: &State, snap: &Snapshot, k: &Kit, style: Toolbar) -> El
     .w_full()
     .min_w(0.0)
     .gap(3.0);
+    if !s.presentation.navigation.settings {
+        return if style == Toolbar::Welcome {
+            work_actions(actions, s, snap, k)
+        } else {
+            actions
+        };
+    }
     if let Some(mode) = &snap.mode {
         let label = mode
             .choices

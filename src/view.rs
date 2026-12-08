@@ -71,13 +71,21 @@ pub(crate) fn render_markdown(md: Markdown, k: &Kit) -> El {
 }
 
 pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
+    crate::theme::with_scheme(s.presentation.light, || draw_window(s, cx))
+}
+
+fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let k = &s.kit;
     cx.foreground(*INK);
     cx.focus_ring(2.0, 2.0, *LIGHT);
     cx.caption_color(*NAVY);
     let (width, height) = cx.window_size();
     let titlebar_inset = cx.titlebar_inset();
-    let reserved = navigation::rail_width(s.rail.reserves_icons(width), titlebar_inset);
+    let sidebar = s.presentation.sidebar.as_ref();
+    let reserved = sidebar.map_or_else(
+        || navigation::rail_width(s.rail.reserves_icons(width), titlebar_inset),
+        |bar| bar.width(width, titlebar_inset),
+    );
     let workspace_width = width - reserved;
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
@@ -98,15 +106,16 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .unwrap_or_else(|| body("Opening conversation…"));
         return shell.padding(16.).child(opening);
     };
-    let show_history =
-        s.page == Page::History && s.rail.reserves_icons(width) && crate::history::offered(s, snap);
+    let show_history = s.page == Page::History
+        && (sidebar.is_some() || s.rail.reserves_icons(width))
+        && crate::history::offered(s, snap);
     let modal = s.modal()
         || s.closing
         || show_history
         || matches!(s.page, Page::Commands | Page::Modes | Page::ReplySettings);
-    let show_details = s
-        .details
-        .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
+    let show_details = s.presentation.navigation.details
+        && s.details
+            .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
     let mut band = header(snap);
     if s.task_rooms
         && !modal
@@ -145,8 +154,17 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
                         .iter()
                         .any(crate::model_library::navigation)
             }));
+    let welcome = snap.items.is_empty()
+        && !s.working()
+        && s.session.execution_outcome().is_none()
+        && s.session
+            .background()
+            .is_none_or(|b| matches!(b.command.as_str(), "voice" | "downloads"));
+    let host_welcome =
+        welcome && !modal && snap.setup_action().is_none() && s.presentation.welcome.is_some();
     let main = col().grow(1.0).min_w(0.0).h_full();
-    let main = if (configuring || show_history) && crate::voice::status(s).is_none() {
+    let main = if (configuring || show_history || host_welcome) && crate::voice::status(s).is_none()
+    {
         main
     } else {
         main.child(band.key("workspace-header"))
@@ -188,13 +206,13 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         crate::composer::settings_sheet(s, snap, k)
     } else if s.page == Page::Commands {
         catalogue(s, snap, columns, k)
-    } else if snap.items.is_empty()
-        && !s.working()
-        && s.session.execution_outcome().is_none()
-        && s.session
-            .background()
-            .is_none_or(|b| matches!(b.command.as_str(), "voice" | "downloads"))
-    {
+    } else if host_welcome && let Some(render) = &s.presentation.welcome {
+        render(crate::WelcomeView {
+            width: workspace_width,
+            composer: composer(s, snap, k, workspace_width),
+        })
+        .key("host-welcome")
+    } else if welcome {
         crate::welcome::screen(s, snap, workspace_width, height)
     } else {
         let pane_width = if details.is_some() && width >= 1000.0 {
@@ -212,7 +230,20 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
         };
     }
     let mut layer = Vec::new();
-    let rail = navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer);
+    let rail = if let Some(sidebar) = sidebar {
+        (sidebar.render)(crate::SidebarView {
+            state: s,
+            snapshot: snap,
+            compact: sidebar.compact(width),
+            titlebar_inset,
+        })
+        .key("navigation-rail")
+        .w(reserved)
+        .min_w(reserved)
+        .h_full()
+    } else {
+        navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer)
+    };
     let mut main = main.key("workspace");
     if let Some(notification) = crate::notification::banner(s, height, k) {
         main = main.child(notification.key("workspace-notification"));
@@ -225,7 +256,7 @@ pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
             .grow(1.)
             .child(space.min_h(0.).grow(1.)),
     );
-    let mut shell = if s.rail.overlay() {
+    let mut shell = if sidebar.is_none() && s.rail.overlay() {
         shell
             .child(rune::el().key("rail-space").w(reserved).min_w(reserved))
             .child(main)

@@ -56,7 +56,7 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
                         .key("start-setup"),
                 )
         } else {
-            prompt(s, snap)
+            prompt(s, snap, width)
         });
     col()
         .key("welcome")
@@ -72,7 +72,10 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
         .child(el().grow(1.0))
 }
 
-fn prompt(s: &State, snap: &Snapshot) -> El {
+fn prompt(s: &State, snap: &Snapshot, width: f32) -> El {
+    if s.presentation.composer.is_some() {
+        return composer::composer(s, snap, &s.kit, width);
+    }
     let k = &s.kit;
     let send = IconButton::new(&glyphs::ARROW_RIGHT)
         .label("Send")
@@ -103,7 +106,7 @@ fn prompt(s: &State, snap: &Snapshot) -> El {
         .child(text("›").color(*CYAN).a11y_hidden())
         .child(composer::editor(s, field, k).grow(1.0).min_w(0.0));
     let mut footer = composer::actions(s, snap, k, composer::Toolbar::Welcome);
-    if !snap.commands.is_empty() {
+    if s.presentation.navigation.commands && !snap.commands.is_empty() {
         footer = footer.child(
             Button::new("Commands")
                 .variant(ButtonVariant::GhostMuted)

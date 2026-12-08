@@ -1,0 +1,148 @@
+//! Host-drawn elements plug into the same editor and navigation used by the built-in workspace.
+use crate::{
+    history, navigation,
+    state::{Page, State},
+};
+use roomkit_tui::protocol::Snapshot;
+use rune::El;
+
+/// Optional destinations in the standard desktop workspace. All are on by default.
+#[derive(Clone, Copy, Debug)]
+pub struct NavigationOptions {
+    /// Show the command catalogue in the sidebar and on the welcome page.
+    pub commands: bool,
+    /// Offer the settings menu and composer configuration controls.
+    pub settings: bool,
+    /// Offer the session details pane and its sidebar button.
+    pub details: bool,
+}
+
+impl Default for NavigationOptions {
+    fn default() -> Self {
+        Self {
+            commands: true,
+            settings: true,
+            details: true,
+        }
+    }
+}
+
+/// Content available to a host's empty conversation view.
+pub struct WelcomeView {
+    /// Available workspace width in logical pixels.
+    pub width: f32,
+    /// The connected composer, including completion, shortcuts and draft state.
+    pub composer: El,
+}
+
+/// Controls supplied to a host's message composer.
+pub struct ComposerView {
+    /// Native multiline editor with the session's keyboard and paste handling.
+    pub editor: El,
+    /// Accessible submit button, enabled when the editor can send.
+    pub send: El,
+    /// Whether text or attachments are ready to submit.
+    pub has_input: bool,
+    /// Voice controls when the host offers the voice command.
+    pub voice: Option<El>,
+}
+
+/// Built-in navigation available to a custom sidebar.
+#[derive(Clone, Copy)]
+pub enum SidebarAction {
+    /// Start a new conversation using the host's new command.
+    New,
+    /// Return to the active conversation.
+    Conversation,
+    /// Toggle the searchable conversation catalogue.
+    History,
+}
+
+/// Bind custom sidebar elements to the active room's navigation and focus behavior.
+pub struct SidebarView<'a> {
+    pub(crate) state: &'a State,
+    pub(crate) snapshot: &'a Snapshot,
+    /// Use icons without visible labels when the available width is limited.
+    pub compact: bool,
+    /// Horizontal inset occupied by native titlebar buttons, or zero.
+    pub titlebar_inset: f32,
+}
+
+impl SidebarView<'_> {
+    /// Whether the history page is being shown.
+    pub fn showing_history(&self) -> bool {
+        self.state.page == Page::History
+    }
+
+    /// Set the accessible button name and wire an element to an available action.
+    pub fn button(&self, action: SidebarAction, label: &str, element: El) -> El {
+        let s = self.state;
+        let room = self.snapshot.conversation.clone();
+        let enabled = match action {
+            SidebarAction::New => {
+                s.can_switch() && self.snapshot.commands.iter().any(|c| c.name == "new")
+            }
+            SidebarAction::History => history::offered(s, self.snapshot),
+            SidebarAction::Conversation => true,
+        };
+        element
+            .role("button")
+            .label(label)
+            .help(label)
+            .focusable(true)
+            .disabled(!enabled || s.navigation_locked())
+            .on_press_tx(move |s: &mut State, tx| {
+                if s.navigation_locked()
+                    || !s
+                        .session
+                        .snapshot()
+                        .is_some_and(|snap| snap.conversation == room)
+                {
+                    return;
+                }
+                match action {
+                    SidebarAction::New if s.can_switch() => {
+                        navigation::open_host_page(s, &room, "new");
+                    }
+                    SidebarAction::New => {}
+                    SidebarAction::History => navigation::toggle_history(s, tx),
+                    SidebarAction::Conversation => navigation::show_conversation(s, tx),
+                }
+            })
+    }
+}
+
+pub(crate) struct Sidebar {
+    pub width: f32,
+    pub render: fn(SidebarView<'_>) -> El,
+}
+
+impl Sidebar {
+    pub fn width(&self, window_width: f32, inset: f32) -> f32 {
+        let preferred = self.width.clamp(120., 360.);
+        if self.compact(window_width) {
+            60.0_f32.max(inset + 8.)
+        } else {
+            preferred.max(inset + 8.)
+        }
+    }
+
+    pub fn compact(&self, window_width: f32) -> bool {
+        window_width < self.width.clamp(120., 360.) + 420.
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Composer {
+    pub placeholder: &'static str,
+    pub render: fn(ComposerView) -> El,
+}
+
+#[derive(Default)]
+pub(crate) struct Presentation {
+    pub light: bool,
+    pub navigation: NavigationOptions,
+    pub welcome: Option<Box<dyn Fn(WelcomeView) -> El>>,
+    pub sidebar: Option<Sidebar>,
+    pub composer: Option<Composer>,
+}
