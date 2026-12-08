@@ -38,6 +38,7 @@ pub(crate) struct State {
     pub profile_editor: Option<crate::ProfileEditor>,
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
+    pub(crate) image_pick: Option<crate::image_picker::Pending>,
     pub(crate) drafts: BTreeMap<ConversationId, (String, bool)>,
     pub copied_until: Option<Instant>,
     pub dialogs: Dialogs,
@@ -82,6 +83,7 @@ impl Default for State {
             italic_messages: None,
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
+            image_pick: None,
             drafts: BTreeMap::new(),
             copied_until: None,
             dialogs: Dialogs::new(),
@@ -151,6 +153,7 @@ impl State {
                 .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"));
             changed |= history.poll(room);
         }
+        changed |= crate::image_picker::poll(self);
         changed |= crate::removal::poll(self);
         changed |= self.request_choices();
         changed |= self.request_search();
@@ -257,6 +260,7 @@ impl State {
         room: ConversationId,
         literal: bool,
     ) {
+        self.image_pick = None;
         if let Some(previous) = previous
             && !self.edit.text.is_empty()
         {

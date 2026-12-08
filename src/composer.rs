@@ -69,6 +69,7 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
             editor: field,
             send,
             has_input,
+            attach_image: crate::image_picker::button(s, snap, k),
             voice: crate::voice::controls(s, snap, k, width < 680.),
         }));
     }

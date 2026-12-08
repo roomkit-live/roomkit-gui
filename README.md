@@ -88,7 +88,9 @@ Rune element to arrange the empty page. Required host setup still takes preceden
 to bind new, history and conversation actions. The sidebar adapts to narrow windows
 independently of the standard rail's saved layout. `with_composer` supplies the
 native editor and send control to a host layout. `with_light_theme` applies to
-the window, transcript and built-in pages.
+the window, transcript and built-in pages. Hosts can provide a square PNG with
+`Workspace::with_app_icon`. A custom composer can place `ComposerView::attach_image`
+where it accepts image attachments. The picker reads PNG and JPEG files.
 
 ## Crate layout
 

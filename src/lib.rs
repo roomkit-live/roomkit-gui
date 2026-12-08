@@ -6,6 +6,7 @@ mod copy;
 mod dialogs;
 mod forms;
 mod history;
+mod image_picker;
 mod menus;
 mod model_library;
 mod navigation;
@@ -79,6 +80,7 @@ pub fn run_with_workspace(
 /// Host integrations for a desktop workspace.
 #[derive(Default)]
 pub struct Workspace {
+    app_icon: Option<&'static [u8]>,
     history: Option<HistoryLoader>,
     remove: Option<HistoryRemoval>,
     presentation: presentation::Presentation,
@@ -111,6 +113,12 @@ impl Workspace {
     /// Choose which built-in navigation controls are visible.
     pub fn with_navigation(mut self, options: NavigationOptions) -> Self {
         self.presentation.navigation = options;
+        self
+    }
+
+    /// Use the host's icon for the running application. Square PNGs work on all desktops.
+    pub fn with_app_icon(mut self, icon: &'static [u8]) -> Self {
+        self.app_icon = Some(icon);
         self
     }
 
@@ -214,6 +222,11 @@ impl Workspace {
         observer: SessionObserver,
         tools: ToolPresentations,
     ) -> io::Result<()> {
+        #[cfg(target_os = "macos")]
+        let app_icon = include_bytes!("../assets/roomkit-dock.svg").as_slice();
+        #[cfg(not(target_os = "macos"))]
+        let app_icon = include_bytes!("../assets/roomkit-mark-512.png").as_slice();
+        rune::set_app_icon(self.app_icon.unwrap_or(app_icon)).map_err(io::Error::other)?;
         run_window(
             title,
             client,
@@ -248,11 +261,6 @@ fn run_window(
 ) -> io::Result<()> {
     // The application owns the engine and must be able to close it after the window returns.
     rune::orderly_exit();
-    #[cfg(target_os = "macos")]
-    let app_icon = include_bytes!("../assets/roomkit-dock.svg").as_slice();
-    #[cfg(not(target_os = "macos"))]
-    let app_icon = include_bytes!("../assets/roomkit-mark-512.png").as_slice();
-    rune::set_app_icon(app_icon).map_err(io::Error::other)?;
     let spec = AppSpec {
         setup: Some(|s: &mut State, wake| {
             s.brand = Some(theme::Brand::load(&rune::ImageCache::new(wake)))

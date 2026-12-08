@@ -41,6 +41,8 @@ pub struct ComposerView {
     pub editor: El,
     /// Accessible submit button, enabled when the editor can send.
     pub send: El,
+    /// Native file picker when the active agent accepts images.
+    pub attach_image: Option<El>,
     /// Whether text or attachments are ready to submit.
     pub has_input: bool,
     /// Voice controls when the host offers the voice command.
