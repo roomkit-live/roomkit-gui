@@ -2790,7 +2790,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672d4e988174e15f3c4fdf6659769c4a4b3eda50#672d4e988174e15f3c4fdf6659769c4a4b3eda50"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
 dependencies = [
  "arboard",
  "base64",
@@ -2810,7 +2810,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-protocol"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672d4e988174e15f3c4fdf6659769c4a4b3eda50#672d4e988174e15f3c4fdf6659769c4a4b3eda50"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
 dependencies = [
  "serde",
  "serde_json",
@@ -2819,7 +2819,7 @@ dependencies = [
 [[package]]
 name = "roomkit-tui-transport"
 version = "0.3.1"
-source = "git+https://github.com/roomkit-live/roomkit-tui?rev=672d4e988174e15f3c4fdf6659769c4a4b3eda50#672d4e988174e15f3c4fdf6659769c4a4b3eda50"
+source = "git+https://github.com/roomkit-live/roomkit-tui?rev=d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec#d409068b59e32e5b8d809cbd0d674e6d7dc0d0ec"
 dependencies = [
  "roomkit-tui-protocol",
 ]
@@ -3266,9 +3266,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
