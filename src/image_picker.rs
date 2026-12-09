@@ -18,52 +18,119 @@ pub(crate) fn button(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         return None;
     }
     let room = snap.conversation.clone();
-    Some(
-        IconButton::new(&glyphs::PLUS)
-            .variant(IconButtonVariant::GhostMuted)
-            .label("Attach image")
-            .help("Attach a PNG or JPEG image")
-            .disabled(s.image_pick.is_some() || s.session.images_pending())
-            .on_press_tx(move |_: &mut State, tx| {
-                let room = room.clone();
-                tx.pick_file(
-                    FileDialogOptions::new()
-                        .filter("PNG / JPEG", &["png", "jpg", "jpeg"])
-                        .add_to_recent(false),
-                    move |s: &mut State, answer, _| {
-                        if !s
-                            .session
-                            .snapshot()
-                            .is_some_and(|v| v.conversation == room && v.can_attach_images)
-                        {
-                            return;
-                        }
-                        let file = match answer {
-                            Ok(Some(file)) => file,
-                            Ok(None) => return,
-                            Err(_) => {
-                                s.session.report_error("Cannot open the image picker.");
-                                return;
-                            }
-                        };
-                        let (tx, rx) = mpsc::channel();
-                        s.image_pick = Some(rx);
-                        std::thread::spawn(move || {
-                            let result = file
-                                .reader()
-                                .map_err(|_| "Cannot open the selected image.")
-                                .and_then(|reader| read(file.name(), reader));
-                            let _ = tx.send(result);
-                        });
-                    },
-                );
-            })
-            .build(k)
-            .key("attach-image"),
-    )
+    let labels = s.presentation.photo.as_ref().map(|source| source.labels);
+    let button = IconButton::new(&glyphs::PLUS)
+        .variant(IconButtonVariant::GhostMuted)
+        .label(labels.map_or("Attach image", |l| l.menu))
+        .help(labels.map_or("Attach a PNG or JPEG image", |l| l.menu))
+        .disabled(!available(s, &room))
+        .on_press_tx(move |s: &mut State, tx| {
+            if !available(s, &room) {
+                return;
+            }
+            if s.presentation.photo.is_some() {
+                s.image_menu = !s.image_menu;
+            } else {
+                pick_file(tx, room.clone());
+            }
+        })
+        .build(k)
+        .key("attach-image");
+    Some(if let Some(labels) = labels {
+        attachment_menu(s, labels.menu)
+            .trigger(button)
+            .build_trigger(k)
+    } else {
+        button
+    })
 }
 
-fn read(name: &str, reader: impl Read) -> Result<ImageUpload, &'static str> {
+fn attachment_menu(s: &State, label: &str) -> rune_kit::Menu {
+    rune_kit::Menu::new("attachment-source")
+        .label(label)
+        .open(s.image_menu)
+        .placement(rune_kit::Placement::TopStart)
+        .on_close(|s: &mut State| s.image_menu = false)
+}
+
+pub(crate) fn overlay(s: &State, snap: &Snapshot, k: &Kit, layer: &mut Vec<El>) {
+    let Some(source) = &s.presentation.photo else {
+        return;
+    };
+    if !s.image_menu || !available(s, &snap.conversation) {
+        return;
+    }
+    let room = snap.conversation.clone();
+    let camera_room = room.clone();
+    let labels = source.labels;
+    attachment_menu(s, labels.menu)
+        .item(
+            rune_kit::MenuItem::new(labels.file)
+                .key("choose-image-file")
+                .on_select_tx(move |s: &mut State, tx| {
+                    s.image_menu = false;
+                    if available(s, &room) {
+                        pick_file(tx, room.clone());
+                    }
+                }),
+        )
+        .item(
+            rune_kit::MenuItem::new(labels.take)
+                .key("take-photo")
+                .on_select(move |s: &mut State| {
+                    s.image_menu = false;
+                    if available(s, &camera_room) {
+                        crate::photo::start(s);
+                    }
+                }),
+        )
+        .build_overlay(k, layer);
+}
+
+fn available(s: &State, room: &roomkit_tui::protocol::ConversationId) -> bool {
+    !s.navigation_locked()
+        && s.image_pick.is_none()
+        && !s.session.images_pending()
+        && s.session
+            .snapshot()
+            .is_some_and(|v| &v.conversation == room && v.can_attach_images)
+}
+
+fn pick_file(tx: &mut rune::Tx, room: roomkit_tui::protocol::ConversationId) {
+    tx.pick_file(
+        FileDialogOptions::new()
+            .filter("PNG / JPEG", &["png", "jpg", "jpeg"])
+            .add_to_recent(false),
+        move |s: &mut State, answer, _| {
+            if !s
+                .session
+                .snapshot()
+                .is_some_and(|v| v.conversation == room && v.can_attach_images)
+            {
+                return;
+            }
+            let file = match answer {
+                Ok(Some(file)) => file,
+                Ok(None) => return,
+                Err(_) => {
+                    s.session.report_error("Cannot open the image picker.");
+                    return;
+                }
+            };
+            let (tx, rx) = mpsc::channel();
+            s.image_pick = Some(rx);
+            std::thread::spawn(move || {
+                let result = file
+                    .reader()
+                    .map_err(|_| "Cannot open the selected image.")
+                    .and_then(|reader| read(file.name(), reader));
+                let _ = tx.send(result);
+            });
+        },
+    );
+}
+
+pub(super) fn read(name: &str, reader: impl Read) -> Result<ImageUpload, &'static str> {
     let mut bytes = Vec::new();
     reader
         .take(MAX_IMAGE_BYTES as u64 + 1)

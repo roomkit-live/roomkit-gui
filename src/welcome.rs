@@ -118,6 +118,11 @@ fn prompt(s: &State, snap: &Snapshot, width: f32) -> El {
         .child(text("›").color(*CYAN).a11y_hidden())
         .child(composer::editor(s, field, k).grow(1.0).min_w(0.0));
     let mut footer = composer::actions(s, snap, k, composer::Toolbar::Welcome);
+    if s.presentation.photo.is_some()
+        && let Some(attach) = crate::image_picker::button(s, snap, k)
+    {
+        footer = footer.child(attach);
+    }
     if s.presentation.navigation.commands && !snap.commands.is_empty() {
         footer = footer.child(
             Button::new("Commands")

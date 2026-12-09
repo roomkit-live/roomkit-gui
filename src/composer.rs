@@ -114,6 +114,11 @@ fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     } else if s.presentation.navigation.settings {
         settings = settings.child(actions(s, snap, k, Toolbar::Conversation));
     }
+    if s.presentation.photo.is_some()
+        && let Some(attach) = crate::image_picker::button(s, snap, k)
+    {
+        settings = settings.child(attach);
+    }
     let mut call = row().w(0.0).min_w(0.0).grow(1.0).center_y().justify_end();
     if let Some(voice) = crate::voice::controls(s, snap, k, compact) {
         call = call.child(voice);

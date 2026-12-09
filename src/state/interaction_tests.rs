@@ -1,5 +1,6 @@
 mod agents;
 mod library;
+mod photo;
 mod providers;
 mod settings;
 

@@ -98,6 +98,10 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
                 s.session.dismiss_notice();
                 return true;
             }
+            if s.photo.take().is_some() {
+                tx.focus_when_shown("attach-image", false);
+                return true;
+            }
         }
         crate::voice::shortcut(s, key, tx)
     });
@@ -194,6 +198,8 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         )
     } else if let Some(card) = cards::current(s, columns, k) {
         card
+    } else if let Some(photo) = crate::photo::sheet(s, k) {
+        photo.key("camera-photo")
     } else if let Some(dialog) = crate::removal::sheet_for(s, k) {
         dialog.key("conversation-removal")
     } else if show_history {
@@ -234,6 +240,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         (sidebar.render)(crate::SidebarView {
             state: s,
             snapshot: snap,
+            window_width: width,
             compact: sidebar.compact(width),
             titlebar_inset,
         })
@@ -244,6 +251,9 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer)
     };
+    if !modal {
+        crate::image_picker::overlay(s, snap, k, &mut layer);
+    }
     let mut main = main.key("workspace");
     if let Some(notification) = crate::notification::banner(s, height, k) {
         main = main.child(notification.key("workspace-notification"));

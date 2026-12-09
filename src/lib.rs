@@ -11,6 +11,7 @@ mod menus;
 mod model_library;
 mod navigation;
 mod notification;
+mod photo;
 mod presentation;
 mod processes;
 mod questions;
@@ -26,6 +27,7 @@ mod welcome;
 
 pub use history::{HistoryActionLabels, HistoryLoader, HistoryRename};
 pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
+pub use photo::PhotoLabels;
 pub use presentation::{ComposerView, NavigationOptions, SidebarAction, SidebarView, WelcomeView};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
@@ -142,6 +144,23 @@ impl Workspace {
         self
     }
 
+    /// Add a camera choice beside the native file picker. The worker returns one JPEG or PNG.
+    /// Stop using the camera when the cancellation channel disconnects.
+    pub fn with_photo_capture(
+        mut self,
+        labels: PhotoLabels,
+        capture: impl Fn(&std::sync::mpsc::Receiver<()>) -> Result<Vec<u8>, String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.presentation.photo = Some(photo::Source {
+            labels,
+            capture: std::sync::Arc::new(capture),
+        });
+        self
+    }
+
     /// Render the empty conversation using the shared message composer.
     pub fn with_welcome(mut self, render: impl Fn(WelcomeView) -> rune::El + 'static) -> Self {
         self.presentation.welcome = Some(Box::new(render));
@@ -150,7 +169,12 @@ impl Workspace {
 
     /// Supply the sidebar and its preferred width. Narrow windows use an icon rail.
     pub fn with_sidebar(mut self, width: f32, render: fn(SidebarView<'_>) -> rune::El) -> Self {
-        self.presentation.sidebar = Some(presentation::Sidebar { width, render });
+        self.presentation.sidebar = Some(presentation::Sidebar {
+            width,
+            render,
+            compact_wide: false,
+            compact_narrow: true,
+        });
         self
     }
 

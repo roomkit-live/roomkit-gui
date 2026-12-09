@@ -52,6 +52,8 @@ pub struct ComposerView {
 /// Built-in navigation available to a custom sidebar.
 #[derive(Clone, Copy)]
 pub enum SidebarAction {
+    /// Switch a custom sidebar between labels and icons at the current window size.
+    ToggleWidth,
     /// Start a new conversation using the host's new command.
     New,
     /// Return to the active conversation.
@@ -64,6 +66,7 @@ pub enum SidebarAction {
 pub struct SidebarView<'a> {
     pub(crate) state: &'a State,
     pub(crate) snapshot: &'a Snapshot,
+    pub(crate) window_width: f32,
     /// Use icons without visible labels when the available width is limited.
     pub compact: bool,
     /// Horizontal inset occupied by native titlebar buttons, or zero.
@@ -81,12 +84,14 @@ impl SidebarView<'_> {
         let s = self.state;
         let room = self.snapshot.conversation.clone();
         let enabled = match action {
+            SidebarAction::ToggleWidth => true,
             SidebarAction::New => {
                 s.can_switch() && self.snapshot.commands.iter().any(|c| c.name == "new")
             }
             SidebarAction::History => history::offered(s, self.snapshot),
             SidebarAction::Conversation => true,
         };
+        let width = self.window_width;
         element
             .role("button")
             .label(label)
@@ -103,6 +108,11 @@ impl SidebarView<'_> {
                     return;
                 }
                 match action {
+                    SidebarAction::ToggleWidth => {
+                        if let Some(bar) = &mut s.presentation.sidebar {
+                            bar.toggle(width);
+                        }
+                    }
                     SidebarAction::New if s.can_switch() => {
                         navigation::open_host_page(s, &room, "new");
                     }
@@ -117,6 +127,8 @@ impl SidebarView<'_> {
 pub(crate) struct Sidebar {
     pub width: f32,
     pub render: fn(SidebarView<'_>) -> El,
+    pub(crate) compact_wide: bool,
+    pub(crate) compact_narrow: bool,
 }
 
 impl Sidebar {
@@ -130,7 +142,24 @@ impl Sidebar {
     }
 
     pub fn compact(&self, window_width: f32) -> bool {
+        if self.narrow(window_width) {
+            self.compact_narrow
+        } else {
+            self.compact_wide
+        }
+    }
+
+    fn narrow(&self, window_width: f32) -> bool {
         window_width < self.width.clamp(120., 360.) + 420.
+    }
+
+    fn toggle(&mut self, window_width: f32) {
+        let compact = if self.narrow(window_width) {
+            &mut self.compact_narrow
+        } else {
+            &mut self.compact_wide
+        };
+        *compact = !*compact;
     }
 }
 
@@ -142,9 +171,28 @@ pub(crate) struct Composer {
 
 #[derive(Default)]
 pub(crate) struct Presentation {
+    pub photo: Option<crate::photo::Source>,
     pub light: bool,
     pub navigation: NavigationOptions,
     pub welcome: Option<Box<dyn Fn(WelcomeView) -> El>>,
     pub sidebar: Option<Sidebar>,
     pub composer: Option<Composer>,
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn toggling_a_custom_sidebar_preserves_its_responsive_layout() {
+        let workspace = crate::Workspace::default().with_sidebar(210., |_| rune::el());
+        let mut bar = workspace.presentation.sidebar.unwrap();
+        assert_eq!(bar.width(960., 0.), 210.);
+        assert!(bar.compact(600.));
+        bar.toggle(960.);
+        assert_eq!(bar.width(960., 0.), 60.);
+        bar.toggle(600.);
+        assert!(!bar.compact(600.));
+        assert!(bar.compact(960.));
+        bar.toggle(960.);
+        assert_eq!(bar.width(960., 0.), 210.);
+    }
 }

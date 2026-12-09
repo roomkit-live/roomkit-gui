@@ -39,7 +39,9 @@ pub(crate) struct State {
     pub profile_editor: Option<crate::ProfileEditor>,
     pub choice_roles: Option<crate::ChoiceStyler>,
     pub edit: TextEdit,
+    pub(crate) image_menu: bool,
     pub(crate) image_pick: Option<crate::image_picker::Pending>,
+    pub(crate) photo: Option<crate::photo::Review>,
     pub(crate) drafts: BTreeMap<ConversationId, (String, bool)>,
     pub copied_until: Option<Instant>,
     pub dialogs: Dialogs,
@@ -88,7 +90,9 @@ impl Default for State {
             italic_messages: None,
             session: Session::new(Limits::default()),
             edit: TextEdit::default(),
+            image_menu: false,
             image_pick: None,
+            photo: None,
             drafts: BTreeMap::new(),
             copied_until: None,
             dialogs: Dialogs::new(),
@@ -172,6 +176,7 @@ impl State {
         }
         changed |= self.previews.as_ref().is_some_and(|p| p.changed());
         changed |= crate::image_picker::poll(self);
+        changed |= crate::photo::poll(self);
         changed |= crate::removal::poll(self);
         changed |= crate::history::rename::poll(self);
         changed |= self.request_choices();
@@ -280,7 +285,9 @@ impl State {
         literal: bool,
     ) {
         crate::history::rename::cancel(self);
+        self.image_menu = false;
         self.image_pick = None;
+        self.photo = None;
         if let Some(previews) = &mut self.previews {
             previews.clear();
         }
@@ -388,7 +395,8 @@ impl State {
     }
 
     fn needs_decision(&self) -> bool {
-        self.removal.is_some()
+        self.photo.is_some()
+            || self.removal.is_some()
             || !self.session.permissions().is_empty()
             || self.session.question().is_some()
     }
@@ -408,6 +416,7 @@ impl State {
     }
 
     pub fn confirm_close(&mut self) -> bool {
+        self.photo = None;
         self.closing = self.session.is_executing()
             || self.session.exit_warning().is_some()
             || !self.edit.text.trim().is_empty();
