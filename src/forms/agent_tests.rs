@@ -342,3 +342,48 @@ fn mcp_auth_selection_shows_its_own_fields_and_advanced_keeps_the_draft() {
     assert_eq!(values.get("auth"), Some("oauth2"));
     assert_eq!(values.get("url"), Some("https://example.org/mcp"));
 }
+
+#[test]
+fn mcp_variables_have_their_own_group() {
+    let (client, _host) = connection(NonZeroUsize::MIN);
+    let mut s = State::connected(client, SessionObserver::default(), Default::default());
+    let mut snapshot = Snapshot::new("room", "Workspace", Actor::new("code", "Code"));
+    snapshot
+        .commands
+        .push(CommandSpec::new("mcp", "MCP servers"));
+    s.apply(Event::Snapshot(snapshot));
+    s.apply(Event::Form {
+        conversation: "room".into(),
+        form: FormSpec::new(
+            "server",
+            "mcp",
+            "MCP stdio server",
+            vec![
+                FormField::new("program", "Program", FieldKind::Text).with_value("uvx"),
+                FormField::new("environment-0", "CLIENT_SECRET · saved", FieldKind::Secret),
+                FormField::new("environment", "Add variables", FieldKind::Multiline),
+                FormField::new("timeout", "Timeout", FieldKind::Text).with_value("30"),
+            ],
+        ),
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (1050., 860.), Env::new(true, 1.));
+    rt.frame(0.);
+    let elements = rt.elements();
+    let heading = |title: &str| elements.iter().any(|e| e.text.as_deref() == Some(title));
+    for title in ["Server", "Environment variables", "Connection options"] {
+        assert!(heading(title), "{title}");
+    }
+    assert!(!heading("Authentication"));
+    // A configuration pasted in a field of one line keeps all its text.
+    let field = elements
+        .iter()
+        .find(|e| e.role == "textbox" && e.label.as_deref() == Some("Program"))
+        .unwrap();
+    let [x, y, w, h] = field.target;
+    rt.pointer_down(x + w - 4., y + h / 2.);
+    rt.pointer_up(x + w - 4., y + h / 2.);
+    rt.paste("{\n  \"command\": \"uvx\",\n  \"args\": []\n}");
+    rt.frame(0.);
+    let text: String = rt.state.dialogs.edits[0].text.split_whitespace().collect();
+    assert_eq!(text, r#"uvx{"command":"uvx","args":[]}"#);
+}
