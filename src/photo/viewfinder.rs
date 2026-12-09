@@ -2,7 +2,7 @@
 use super::{Photo, Review, SourceKind, start};
 use crate::{state::State, theme, view};
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
-use rune::{Color, ColorScheme, Cx, El, Pixels, SharedWindowSpec, Tx, col, el, row};
+use rune::{Chrome, Color, ColorScheme, Cx, El, Pixels, SharedWindowSpec, Tx, col, el, row};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
@@ -88,6 +88,10 @@ pub(crate) fn open(s: &mut State, tx: &mut Tx) {
         return;
     }
     let spec = SharedWindowSpec::new("roomkit-camera", title, (560., 450.), window)
+        .chrome(Chrome {
+            full_size_content: false,
+            ..Chrome::DEFAULT
+        })
         .centered()
         .min_size((340., 290.))
         .color_scheme(if s.presentation.light {
