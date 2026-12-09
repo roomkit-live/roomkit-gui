@@ -133,9 +133,15 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
     let first_preview: String = first_message.chars().take(150).collect();
     let zone = TimeZone::system();
     let today = Timestamp::now().to_zoned(zone.clone()).date();
+    let hide_current = history.replacement_draft.as_ref() == Some(&snap.conversation)
+        && !snap
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Message(_)));
     let mut entries: Vec<_> = history
         .entries
         .iter()
+        .filter(|entry| !(hide_current && entry.value == current))
         .map(|entry| {
             let date = entry
                 .last_activity_ms

@@ -851,6 +851,81 @@ fn deletion_names_the_conversation_and_confirms_the_selected_duplicate() {
     );
     press_label(&mut rt, "Delete permanently");
     assert_eq!(received.try_recv().unwrap(), "session-b");
+    crate::removal::poll(&mut rt.state);
+    assert!(rt.state.page == super::Page::History);
+    assert_eq!(rt.state.history_filter.text, "Second");
+}
+
+#[test]
+fn deleting_the_active_conversation_keeps_the_history_and_hides_the_empty_replacement() {
+    use roomkit_tui::protocol::Choice;
+    use std::sync::mpsc;
+
+    let mut snap = Snapshot::new("current", "My project", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("resume", "Resume"));
+    snap.commands.push(CommandSpec::new("new", "New"));
+    let (mut s, host) = state(snap.clone());
+    let mut history = crate::history::History::new(Box::new(|room| {
+        let (tx, rx) = mpsc::channel();
+        tx.send(Ok(vec![Choice::new(
+            room,
+            if room == "current" {
+                "My project"
+            } else {
+                "New draft"
+            },
+        )]))
+        .unwrap();
+        rx
+    }));
+    history.poll(Some(&snap));
+    s.history = Some(history);
+    s.page = super::Page::History;
+    s.history_filter.replace_text("project");
+    s.prepare_removal = Some(Box::new(|_| {
+        let (tx, result) = mpsc::channel();
+        (Box::new(move || tx.send(Ok(())).unwrap()), result)
+    }));
+    let mut rt = Runtime::new(s, crate::view::window, (1000., 740.), Env::new(true, 1.));
+    rt.frame(0.);
+    press_label(&mut rt, "Delete My project");
+    press_label(&mut rt, "Delete permanently");
+    let request = host.try_recv().unwrap();
+    assert!(
+        matches!(request.command, Command::Invoke { name, arguments } if name == "new" && arguments == "fresh")
+    );
+    rt.state.apply(Event::Reply {
+        request: request.id,
+        error: None,
+    });
+    snap.conversation = "replacement".into();
+    snap.title = "New draft".into();
+    rt.state.apply(Event::Snapshot(snap.clone()));
+    crate::removal::poll(&mut rt.state);
+    let history = rt.state.history.as_mut().unwrap();
+    history.poll(Some(&snap));
+    history.poll(Some(&snap));
+    assert!(rt.state.page == super::Page::History);
+    assert_eq!(rt.state.history_filter.text, "project");
+    rt.state.history_filter.replace_text("");
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("No conversations yet"))
+    );
+    rt.state.apply(Event::Item {
+        conversation: snap.conversation.clone(),
+        item: Item::Message(Message::new("first", "agent", "Hello")),
+    });
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.label.as_deref() == Some("New draft"))
+    );
 }
 
 #[test]

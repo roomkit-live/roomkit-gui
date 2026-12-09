@@ -151,6 +151,10 @@ fn confirm(s: &mut State, target: &str) {
 }
 
 impl Removal {
+    pub(crate) fn detaching(&self, previous: &ConversationId) -> bool {
+        self.origin == *previous && matches!(self.phase, Phase::DetachedOnReply)
+    }
+
     fn commit(&mut self) {
         if let Some(confirm) = self.confirm.take() {
             confirm();

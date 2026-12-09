@@ -59,6 +59,8 @@ type Response = Receiver<Result<Vec<Choice>, String>>;
 pub type HistoryLoader = Box<dyn Fn(&str) -> Response + Send>;
 
 pub(crate) struct History {
+    // The empty room the host created to safely detach from a deleted conversation.
+    pub replacement_draft: Option<ConversationId>,
     load: HistoryLoader,
     room: Option<ConversationId>,
     pending: Option<(ConversationId, Response)>,
@@ -72,6 +74,7 @@ impl History {
     pub fn new(load: HistoryLoader) -> Self {
         Self {
             load,
+            replacement_draft: None,
             room: None,
             pending: None,
             entries: Vec::new(),

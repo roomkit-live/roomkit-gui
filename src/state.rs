@@ -194,7 +194,12 @@ impl State {
             && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
             && !self.modal()
         {
-            tx.focus_when_shown("composer", false);
+            let field = if self.page == Page::History {
+                "history-search"
+            } else {
+                "composer"
+            };
+            tx.focus_when_shown(field, false);
         }
         tx.wake_after(delay);
         let armed = self
@@ -286,6 +291,17 @@ impl State {
         room: ConversationId,
         literal: bool,
     ) {
+        let deleting_from_history = self.page == Page::History
+            && previous
+                .as_ref()
+                .is_some_and(|id| self.removal.as_ref().is_some_and(|r| r.detaching(id)));
+        if deleting_from_history {
+            if let Some(history) = &mut self.history {
+                history.replacement_draft = Some(room.clone());
+            }
+        } else {
+            self.page = Page::Conversation;
+        }
         crate::history::rename::cancel(self);
         self.image_menu = false;
         self.image_pick = None;
@@ -309,7 +325,6 @@ impl State {
         self.submitted = None;
 
         self.library_after_save = None;
-        self.page = Page::Conversation;
         self.visible_items = 64;
         self.timeline_at_bottom = true;
         self.permission = None;
