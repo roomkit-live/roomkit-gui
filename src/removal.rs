@@ -92,16 +92,22 @@ pub(crate) fn sheet_for(s: &State, k: &Kit) -> Option<El> {
                     .build(k),
             );
         card = card
-            .child(heading(s.history_labels.confirm))
-            .child(body((s.history_labels.warning)(&removal.label)).wrap_anywhere());
+            .child(heading(s.history_labels.confirm).key("heading"))
+            .child(
+                body((s.history_labels.warning)(&removal.label))
+                    .key("warning")
+                    .wrap_anywhere(),
+            );
         if let Some(note) = s.removal_note {
-            card = card.child(body(note));
+            card = card.child(body(note).key("host-note"));
         }
-        card = card.child(actions).on_escape(|s: &mut State, _| cancel(s));
+        card = card
+            .child(actions.key("actions"))
+            .on_escape(|s: &mut State, _| cancel(s));
     } else {
         card = card
-            .child(heading(s.history_labels.deleting))
-            .child(body(&removal.label));
+            .child(heading(s.history_labels.deleting).key("heading"))
+            .child(body(&removal.label).key("target"));
     }
     Some(col().grow(1.0).w_full().padding(18.0).center().child(card))
 }

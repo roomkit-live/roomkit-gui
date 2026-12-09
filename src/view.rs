@@ -195,9 +195,9 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     } else if let Some(card) = cards::current(s, columns, k) {
         card
     } else if let Some(dialog) = crate::removal::sheet_for(s, k) {
-        dialog
+        dialog.key("conversation-removal")
     } else if show_history {
-        crate::history::list(s, snap, true, k)
+        crate::history::list(s, snap, true, k).key("history-page")
     } else if s.page == Page::Modes
         && let Some(mode) = &snap.mode
     {
