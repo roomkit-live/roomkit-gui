@@ -40,6 +40,7 @@ use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
 pub use rune_kit;
 use state::State;
 use std::io;
+pub use transcript::images::viewer::ImagePreviewLabels;
 pub use typography::Typography;
 
 /// Application-defined tool presentations, indexed by the host's tool names.
@@ -104,6 +105,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Localize the shared attachment viewer and its native Save As dialog.
+    pub fn with_image_preview_labels(mut self, labels: ImagePreviewLabels) -> Self {
+        self.presentation.image_labels = labels;
+        self
+    }
+
     /// Supply the catalogue and its confirmed deletion handler.
     pub fn new(history: HistoryLoader, remove: HistoryRemoval) -> Self {
         Self {

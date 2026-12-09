@@ -96,6 +96,9 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
     let shell = shell.on_key_preview(|s: &mut State, key, tx| {
+        if s.previews.as_ref().is_some_and(|p| p.viewer.is_some()) {
+            return false; // Let the dialog handle Escape and keyboard activation.
+        }
         if let Some(window) = &s.camera_window {
             window.focus();
             return true;
@@ -270,6 +273,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     if !modal {
         crate::image_picker::overlay(s, snap, k, &mut layer);
     }
+    crate::transcript::images::viewer::overlay(s, width, height, k, &mut layer);
     let mut main = main.key("workspace");
     if let Some(notification) = crate::notification::banner(s, height, k) {
         main = main.child(notification.key("workspace-notification"));

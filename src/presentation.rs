@@ -219,6 +219,7 @@ pub(crate) struct Composer {
 #[derive(Default)]
 pub(crate) struct Presentation {
     pub photo: Option<crate::photo::Source>,
+    pub image_labels: crate::ImagePreviewLabels,
     pub light: bool,
     pub typography: Option<crate::Typography>,
     pub navigation: NavigationOptions,

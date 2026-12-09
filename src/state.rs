@@ -433,6 +433,9 @@ impl State {
     }
 
     pub fn confirm_close(&mut self) -> bool {
+        if let Some(previews) = &mut self.previews {
+            previews.viewer = None;
+        }
         self.photo = None;
         self.closing = self.session.is_executing()
             || self.session.exit_warning().is_some()

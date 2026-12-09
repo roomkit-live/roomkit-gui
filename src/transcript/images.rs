@@ -1,4 +1,5 @@
 //! Resolve visible thumbnails on a worker and release them when the user scrolls away.
+pub(crate) mod viewer;
 use crate::{state::State, theme::*};
 use roomkit_tui::{
     ImageReader,
@@ -19,6 +20,7 @@ pub(crate) struct Previews {
     cache: Arc<ImageCache>,
     slots: HashMap<String, Arc<OnceLock<Option<Image>>>>,
     updated: Arc<AtomicBool>,
+    pub(crate) viewer: Option<viewer::Viewer>,
 }
 
 impl Previews {
@@ -28,6 +30,7 @@ impl Previews {
             cache,
             slots: HashMap::new(),
             updated: Arc::default(),
+            viewer: None,
         }
     }
 
@@ -37,6 +40,7 @@ impl Previews {
 
     pub fn clear(&mut self) {
         self.slots.clear();
+        self.viewer = None;
     }
 
     fn visible(&mut self, key: &str, room: &ConversationId, reference: &str, on: bool) {
@@ -95,35 +99,40 @@ pub(super) fn gallery(
 }
 
 fn tile(s: &State, room: &ConversationId, file: &ImageReference, key: String, single: bool) -> El {
-    let (width, height) = if single { (224., 146.) } else { (134., 96.) };
-    let mut tile = el()
-        .key(key.clone())
-        .size(width, height)
-        .min_w(0.)
-        .radius(8.)
-        .border(1., *LINE)
-        .fill(*RAIL)
-        .role("img")
-        .label(&file.name)
-        .help(&file.name);
     let image = s
         .previews
         .as_ref()
         .and_then(|p| p.slots.get(&key))
         .and_then(|cell| cell.get())
         .and_then(Option::as_ref);
-    tile = if let Some(image) = image {
-        tile.pixels_fit(image.pixels(), SurfaceFit::Fit)
+    let (max_w, max_h) = if single { (224., 180.) } else { (134., 112.) };
+    let tile = el().key(key.clone()).min_w(0.).radius(8.);
+    let tile = if let Some(image) = image {
+        let [w, h] = image.intrinsic_size().unwrap_or([max_w, max_h]);
+        let scale = (max_w / w.max(1.)).min(max_h / h.max(1.)).min(1.);
+        let (room, file) = (room.clone(), file.clone());
+        tile.size((w * scale).max(1.), (h * scale).max(1.))
+            .pixels_fit(image.pixels(), SurfaceFit::Fit)
+            .role("button")
+            .cursor(rune::Cursor::ZoomIn)
+            .focusable(true)
+            .label(&file.name)
+            .help(s.presentation.image_labels.open)
+            .on_press(move |s: &mut State| viewer::open(s, &room, &file))
     } else {
-        tile.center().child(
-            col()
-                .gap(5.)
-                .px(8.)
-                .items_center()
-                .a11y_hidden()
-                .child(icon(&glyphs::FILE_IMAGE, 20.).color(*MUTED))
-                .child(caption(&file.name).truncate()),
-        )
+        tile.size(max_w, max_h)
+            .role("img")
+            .label(&file.name)
+            .center()
+            .child(
+                col()
+                    .gap(5.)
+                    .px(8.)
+                    .items_center()
+                    .a11y_hidden()
+                    .child(icon(&glyphs::FILE_IMAGE, 20.).color(*MUTED))
+                    .child(caption(&file.name).truncate()),
+            )
     };
     let room = room.clone();
     let reference = file.reference.clone();
@@ -139,81 +148,4 @@ fn tile(s: &State, room: &ConversationId, file: &ImageReference, key: String, si
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use roomkit_tui::protocol::{Actor, Event, Item, Snapshot};
-    use rune::{Env, Runtime};
-
-    #[derive(Debug)]
-    struct Reader;
-    impl ImageReader for Reader {
-        fn read(&self, room: &str, reference: &str) -> Option<Vec<u8>> {
-            (room == "test" && reference == "attachment://photo")
-                .then(|| include_bytes!("../../assets/roomkit-mark-512.png").to_vec())
-        }
-    }
-
-    #[test]
-    fn a_visible_thumbnail_keeps_the_typed_words_and_releases_pixels_on_switch() {
-        let mut snapshot = Snapshot::new("test", "Photos", Actor::new("agent", "Assistant"));
-        snapshot.local_actor = Some("me".into());
-        let words = "Écrit : [Media: une citation]";
-        let mut message =
-            Message::new("item", "me", format!("{words}\n[Media: Image 1 · 512×512]"));
-        message.images = Some(MessageImages {
-            text_end: words.len(),
-            files: vec![ImageReference {
-                reference: "attachment://photo".into(),
-                name: "photo.png".into(),
-            }],
-        });
-        snapshot.items.push(Item::Message(message));
-        let mut state = State::default();
-        state.apply(Event::Snapshot(snapshot));
-        state.previews = Some(Previews::new(
-            Arc::new(Reader),
-            Arc::new(ImageCache::new(Arc::new(|| {}))),
-        ));
-        let mut rt = Runtime::new(state, crate::view::window, (900., 600.), Env::new(true, 1.));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        loop {
-            rt.frame(0.);
-            if rt
-                .state
-                .previews
-                .as_ref()
-                .unwrap()
-                .slots
-                .values()
-                .any(|s| s.get().is_some_and(Option::is_some))
-            {
-                break;
-            }
-            assert!(std::time::Instant::now() < deadline);
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-        rt.invalidate();
-        rt.frame(0.);
-        assert!(
-            rt.elements()
-                .iter()
-                .any(|e| e.role == "img" && e.label.as_deref() == Some("photo.png"))
-        );
-        assert!(
-            rt.elements()
-                .iter()
-                .any(|e| e.text.as_deref() == Some(words))
-        );
-        assert!(
-            !rt.elements()
-                .iter()
-                .any(|e| e.text.as_deref().is_some_and(|t| t.contains("512×512")))
-        );
-        rt.state.apply(Event::Snapshot(Snapshot::new(
-            "other",
-            "Other",
-            Actor::new("agent", "Assistant"),
-        )));
-        assert!(rt.state.previews.as_ref().unwrap().slots.is_empty());
-    }
-}
+mod tests;
