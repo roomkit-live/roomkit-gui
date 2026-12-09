@@ -379,14 +379,14 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option
                 .wrap_anywhere()
                 .selectable(true)
         } else {
+            let (layout, label_width) = detail_layout(&section.details, columns, k);
             let mut list = DescriptionList::new()
                 .label(&section.title)
                 .dividers(true)
-                .layout(if columns == 1 {
-                    DescriptionListLayout::Stacked
-                } else {
-                    DescriptionListLayout::Horizontal
-                });
+                .layout(layout);
+            if let Some(width) = label_width {
+                list = list.label_width(width);
+            }
             for detail in &section.details {
                 list = if detail.monospace {
                     list.item_mono(&detail.label, &detail.value)
@@ -414,4 +414,33 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option
         )
         .on_escape(move |s, _| dismiss(s)),
     )
+}
+
+/// Rune's aligned label column, and the widest this page gives it.
+const LABEL_COLUMN: f32 = 112.0;
+const LABEL_COLUMN_MAX: f32 = 240.0;
+/// Wider than most caption glyphs: a label's words break only at spaces, and
+/// one wider than its column runs into the value beside it.
+const LABEL_CHARACTER: f32 = 8.0;
+
+/// How a section's details are laid out: side by side, the label column wide
+/// enough for the longest word of a label, or stacked once it would be too wide.
+fn detail_layout(
+    details: &[roomkit_tui::protocol::PanelDetail],
+    columns: usize,
+    k: &Kit,
+) -> (DescriptionListLayout, Option<f32>) {
+    if columns == 1 {
+        return (DescriptionListLayout::Stacked, None);
+    }
+    let words = details.iter().flat_map(|d| d.label.split_whitespace());
+    let longest = words.map(|word| word.chars().count()).max().unwrap_or(0);
+    let needed = k.text_size(LABEL_CHARACTER * longest as f32);
+    if needed <= k.text_size(LABEL_COLUMN) {
+        (DescriptionListLayout::Horizontal, None)
+    } else if needed <= k.text_size(LABEL_COLUMN_MAX) {
+        (DescriptionListLayout::Horizontal, Some(needed))
+    } else {
+        (DescriptionListLayout::Stacked, None)
+    }
 }

@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Long labels in a panel's details, such as environment variable names, no longer run into their values. Their column widens, or the section stacks each label above its value.
+
 - The MCP server form groups environment variables and HTTP headers under their own headings, one field per variable.
 
 - Conversation thumbnails follow each photo’s aspect ratio. Open one to inspect it in a modal and save the full stored PNG through the native file picker. Hosts can translate the viewer with `Workspace::with_image_preview_labels`.
