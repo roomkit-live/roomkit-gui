@@ -35,6 +35,53 @@ pub struct WelcomeView {
     pub composer: El,
 }
 
+/// Connect host-rendered welcome cards to the current conversation.
+pub struct WelcomeActions<'a> {
+    pub(crate) state: &'a State,
+    pub(crate) snapshot: &'a Snapshot,
+}
+
+impl WelcomeActions<'_> {
+    /// Send the supplied literal message when activated in an empty conversation.
+    /// An existing draft or staged image keeps ownership of the composer.
+    pub fn starter(&self, message: &str, element: El) -> El {
+        let room = self.snapshot.conversation.clone();
+        let enabled = can_start(self.state, self.snapshot) && !message.trim().is_empty();
+        let message = message.to_owned();
+        element
+            .role("button")
+            .label(&message)
+            .focusable(true)
+            .disabled(!enabled)
+            .on_press_tx(move |s: &mut State, tx| {
+                if !enabled
+                    || !s
+                        .session
+                        .snapshot()
+                        .is_some_and(|snap| snap.conversation == room && can_start(s, snap))
+                {
+                    return;
+                }
+                s.edit = rune::TextEdit::new(&message);
+                s.session.set_message_draft(&message);
+                s.submit();
+                tx.focus_when_shown("composer", false);
+            })
+    }
+}
+
+fn can_start(s: &State, snap: &Snapshot) -> bool {
+    s.page == Page::Conversation
+        && !s.navigation_locked()
+        && !s.working()
+        && snap.items.is_empty()
+        && s.edit.text.is_empty()
+        && s.session.images().is_empty()
+        && s.image_pick.is_none()
+        && !s.image_menu
+        && !s.session.sends_after_interruption()
+}
+
 /// Controls supplied to a host's message composer.
 pub struct ComposerView {
     /// Native multiline editor with the session's keyboard and paste handling.
@@ -174,10 +221,12 @@ pub(crate) struct Presentation {
     pub photo: Option<crate::photo::Source>,
     pub light: bool,
     pub navigation: NavigationOptions,
-    pub welcome: Option<Box<dyn Fn(WelcomeView) -> El>>,
+    pub welcome: Option<Box<WelcomeRenderer>>,
     pub sidebar: Option<Sidebar>,
     pub composer: Option<Composer>,
 }
+
+type WelcomeRenderer = dyn Fn(WelcomeView, WelcomeActions<'_>) -> El;
 
 #[cfg(test)]
 mod tests {

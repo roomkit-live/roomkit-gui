@@ -1583,7 +1583,7 @@ fn auxiliary_navigation_can_be_hidden_independently_of_history_and_slash_command
 fn a_host_welcome_keeps_the_editor_and_defers_to_required_setup() {
     let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
     let (mut s, host) = state(snap.clone());
-    s.presentation.welcome = Some(Box::new(|view| {
+    s.presentation.welcome = Some(Box::new(|view, _| {
         rune::col()
             .child(rune::text("Custom welcome"))
             .child(view.composer)
@@ -1616,4 +1616,36 @@ fn a_host_welcome_keeps_the_editor_and_defers_to_required_setup() {
     rt.invalidate();
     rt.frame(0.);
     assert!(!welcome(&rt) && rt.find("composer").is_some());
+}
+
+#[test]
+fn a_starter_submits_one_literal_message_and_preserves_existing_drafts() {
+    let snap = Snapshot::new("first", "Project", Actor::new("agent", "Agent"));
+    let (mut s, host) = state(snap);
+    s.presentation = crate::Workspace::default()
+        .with_welcome_actions(|view, actions| {
+            rune::col()
+                .child(actions.starter("/example", rune::text("Start here").key("sample-card")))
+                .child(view.composer)
+        })
+        .presentation;
+    s.edit = rune::TextEdit::new("My draft");
+    let mut rt = Runtime::new(s, crate::view::window, (960., 700.), Env::new(true, 1.));
+    let press = |rt: &mut Runtime<State>| {
+        rt.invalidate();
+        rt.frame(0.);
+        let (x, y) = rt.find("sample-card").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(0.);
+    };
+    press(&mut rt);
+    assert!(host.try_recv().is_err());
+    assert_eq!(rt.state.edit.text, "My draft");
+    rt.state.edit = rune::TextEdit::default();
+    press(&mut rt);
+    assert!(
+        matches!(host.try_recv().unwrap().command, Command::Submit { text, .. } if text == "/example")
+    );
+    assert!(host.try_recv().is_err());
 }

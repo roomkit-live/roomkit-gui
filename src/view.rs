@@ -213,10 +213,16 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     } else if s.page == Page::Commands {
         catalogue(s, snap, columns, k)
     } else if host_welcome && let Some(render) = &s.presentation.welcome {
-        render(crate::WelcomeView {
-            width: workspace_width,
-            composer: crate::welcome::connected_composer(s, snap, workspace_width),
-        })
+        render(
+            crate::WelcomeView {
+                width: workspace_width,
+                composer: crate::welcome::connected_composer(s, snap, workspace_width),
+            },
+            crate::WelcomeActions {
+                state: s,
+                snapshot: snap,
+            },
+        )
         .key("host-welcome")
     } else if welcome {
         crate::welcome::screen(s, snap, workspace_width, height)

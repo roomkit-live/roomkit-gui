@@ -28,7 +28,9 @@ mod welcome;
 pub use history::{HistoryActionLabels, HistoryLoader, HistoryRename};
 pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
 pub use photo::PhotoLabels;
-pub use presentation::{ComposerView, NavigationOptions, SidebarAction, SidebarView, WelcomeView};
+pub use presentation::{
+    ComposerView, NavigationOptions, SidebarAction, SidebarView, WelcomeActions, WelcomeView,
+};
 pub use removal::{HistoryRemoval, RemovalTicket};
 use roomkit_tui::{Client, SessionObserver};
 pub use rune;
@@ -162,7 +164,15 @@ impl Workspace {
     }
 
     /// Render the empty conversation using the shared message composer.
-    pub fn with_welcome(mut self, render: impl Fn(WelcomeView) -> rune::El + 'static) -> Self {
+    pub fn with_welcome(self, render: impl Fn(WelcomeView) -> rune::El + 'static) -> Self {
+        self.with_welcome_actions(move |view, _| render(view))
+    }
+
+    /// Render an empty conversation with host-defined conversation starters.
+    pub fn with_welcome_actions(
+        mut self,
+        render: impl Fn(WelcomeView, WelcomeActions<'_>) -> rune::El + 'static,
+    ) -> Self {
         self.presentation.welcome = Some(Box::new(render));
         self
     }
