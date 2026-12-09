@@ -59,7 +59,7 @@ pub(super) fn block(s: &State, snap: &Snapshot, t: &Thinking, k: &Kit) -> El {
         let tail = &tail[start..];
         block = block.child(
             text(tail)
-                .font(TextStyle::new(13.0, 400.0).italic())
+                .font(FontRole::Label.or(TextStyle::new(13.0, 400.0)).italic())
                 .color(*MUTED)
                 .wrap_anywhere()
                 .max_lines(lines)

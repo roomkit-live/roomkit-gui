@@ -1,5 +1,6 @@
 //! RoomKit's media palette and shared desktop components.
-use crate::state::State;
+pub(crate) use crate::typography::FontRole;
+use crate::{Typography, state::State};
 use rune::{
     Color, El, Icon, Image, ImageCache, SurfaceFit, TextStyle, Tx, col, el, icon, row, text,
 };
@@ -18,16 +19,26 @@ fn swatch(rgb: u32) -> Color {
 }
 
 // Rendering is synchronous. Scope the tokens to this window, including nested renders.
-thread_local! { static LIGHT_SCHEME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+thread_local! {
+    static WINDOW_THEME: std::cell::Cell<(bool, Option<Typography>)> = const { std::cell::Cell::new((false, None)) };
+}
 
-pub(crate) fn with_scheme<T>(light: bool, render: impl FnOnce() -> T) -> T {
-    struct Restore(bool);
+pub(crate) fn typography() -> Option<Typography> {
+    WINDOW_THEME.get().1
+}
+
+pub(crate) fn with_theme<T>(
+    light: bool,
+    fonts: Option<Typography>,
+    render: impl FnOnce() -> T,
+) -> T {
+    struct Restore((bool, Option<Typography>));
     impl Drop for Restore {
         fn drop(&mut self) {
-            LIGHT_SCHEME.set(self.0);
+            WINDOW_THEME.set(self.0);
         }
     }
-    let _restore = Restore(LIGHT_SCHEME.replace(light));
+    let _restore = Restore(WINDOW_THEME.replace((light, fonts)));
     render()
 }
 
@@ -35,7 +46,7 @@ pub(crate) struct Swatch(LazyLock<[Color; 2]>);
 impl std::ops::Deref for Swatch {
     type Target = Color;
     fn deref(&self) -> &Color {
-        &self.0[usize::from(LIGHT_SCHEME.get())]
+        &self.0[usize::from(WINDOW_THEME.get().0)]
     }
 }
 
@@ -67,6 +78,9 @@ pub fn kit() -> Kit {
         },
         PaletteFocus::Custom(swatch(0x818cf8)),
     );
+    if let Some(fonts) = typography() {
+        fonts.apply(&mut k);
+    }
     k.c.layer_01 = *SLATE;
     k.c.bg_button_neutral = *SLATE;
     k.c.bg_icon_button_contrast = swatch(0x4f46e5);
@@ -148,10 +162,12 @@ impl Brand {
     }
 }
 
-pub(crate) const CAPTION_FONT: TextStyle = TextStyle::new(12.0, 450.0);
+pub(crate) fn caption_font() -> TextStyle {
+    FontRole::Caption.or(TextStyle::new(12.0, 450.0))
+}
 
 pub fn caption(value: impl Into<String>) -> El {
-    text(value).color(*MUTED).font(CAPTION_FONT).wrap()
+    text(value).color(*MUTED).font(caption_font()).wrap()
 }
 
 /// A non-interactive collection placeholder. Keep the explanation readable in narrow sidebars too.
@@ -173,13 +189,13 @@ pub(crate) fn empty_state(mark: &'static Icon, title: &str, explanation: &str) -
                 .gap(4.)
                 .child(
                     text(title)
-                        .font(TextStyle::new(15., 600.))
+                        .font(FontRole::Emphasis.or(TextStyle::new(15., 600.)))
                         .color(*INK)
                         .wrap_anywhere(),
                 )
                 .child(
                     text(explanation)
-                        .font(TextStyle::new(14., 450.))
+                        .font(FontRole::Label.or(TextStyle::new(14., 450.)))
                         .color(*MUTED)
                         .wrap_anywhere(),
                 ),
@@ -238,7 +254,7 @@ fn styled_row(
     let mut copy = col().grow(1.0).min_w(0.0).gap(3.0).child(
         text(label)
             .color(if selected { *LIGHT } else { *INK })
-            .font(TextStyle::new(14.0, 600.0))
+            .font(FontRole::Emphasis.or(TextStyle::new(14.0, 600.0)))
             .wrap(),
     );
     if !detail.is_empty() {
@@ -290,7 +306,7 @@ pub(crate) fn tile(glyph: &'static Icon) -> El {
 
 pub(crate) fn section_label(value: &str) -> El {
     text(value)
-        .font(TextStyle::new(13.0, 650.0))
+        .font(FontRole::Emphasis.or(TextStyle::new(13.0, 650.0)))
         .color(*INK)
         .wrap()
 }

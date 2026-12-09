@@ -21,11 +21,13 @@ pub(crate) fn button(
         .build(k)
 }
 
-pub(crate) const BODY_FONT: TextStyle = TextStyle::new(15., 400.);
+pub(crate) fn body_font() -> TextStyle {
+    FontRole::Body.or(TextStyle::new(15., 400.))
+}
 
 pub(crate) fn body(content: impl Into<String>) -> El {
     text(content)
-        .font(BODY_FONT)
+        .font(body_font())
         .color(*INK)
         .wrap()
         .selectable(true)
@@ -33,7 +35,9 @@ pub(crate) fn body(content: impl Into<String>) -> El {
 
 pub(crate) fn heading(content: impl Into<String>) -> El {
     text(content)
-        .font(TextStyle::new(23.0, 600.0).family(Family::Named("Space Grotesk")))
+        .font(
+            FontRole::Title.or(TextStyle::new(23.0, 600.0).family(Family::Named("Space Grotesk"))),
+        )
         .color(*INK)
         .wrap()
 }
@@ -71,7 +75,9 @@ pub(crate) fn render_markdown(md: Markdown, k: &Kit) -> El {
 }
 
 pub(crate) fn window(s: &State, cx: &mut Cx<State>) -> El {
-    crate::theme::with_scheme(s.presentation.light, || draw_window(s, cx))
+    crate::theme::with_theme(s.presentation.light, s.presentation.typography, || {
+        draw_window(s, cx)
+    })
 }
 
 fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
@@ -315,14 +321,17 @@ fn header(snap: &Snapshot) -> El {
         band = band.child(
             text(context)
                 .truncate_middle()
-                .font(TextStyle::new(12.0, 450.0))
+                .font(FontRole::Caption.or(TextStyle::new(12.0, 450.0)))
                 .color(*MUTED)
                 .help(context),
         );
     }
     band.child(
         text(title)
-            .font(TextStyle::new(18.0, 600.0).family(Family::Named("Space Grotesk")))
+            .font(
+                FontRole::Title
+                    .or(TextStyle::new(18.0, 600.0).family(Family::Named("Space Grotesk"))),
+            )
             .color(*INK)
             .truncate()
             .help(&snap.title),

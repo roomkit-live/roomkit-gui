@@ -1649,3 +1649,59 @@ fn a_starter_submits_one_literal_message_and_preserves_existing_drafts() {
     );
     assert!(host.try_recv().is_err());
 }
+
+#[test]
+fn workspace_typography_follows_text_roles_across_history_and_chat() {
+    use rune::TextStyle;
+    let fonts = crate::Typography {
+        title: TextStyle::new(21., 600.),
+        body: TextStyle::new(17., 400.).lh(24.),
+        label: TextStyle::new(16., 400.),
+        emphasis: TextStyle::new(16., 500.),
+        caption: TextStyle::new(14., 400.),
+    };
+    let mut snap = Snapshot::new("room", "Test room", Actor::new("agent", "Assistant"));
+    snap.commands.push(CommandSpec::new("resume", "Resume"));
+    snap.items
+        .push(Item::Message(Message::new("1", "agent", "Sample reply")));
+    let (mut s, _host) = state(snap.clone());
+    s.presentation.typography = Some(fonts);
+    fonts.apply(&mut s.kit);
+    s.edit.replace_text("Draft text");
+    let mut history = crate::history::History::new(Box::new(|_| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Ok(Vec::new())).unwrap();
+        rx
+    }));
+    history.poll(Some(&snap));
+    s.history = Some(history);
+    s.page = super::Page::History;
+    s.history_filter.replace_text("Test");
+    let mut rt = Runtime::new(s, crate::view::window, (640., 700.), Env::new(true, 1.));
+    let assert_font = |rt: &Runtime<State>, words: &str, expected: TextStyle| {
+        let elements = rt.elements();
+        let style = elements
+            .iter()
+            .find(|el| el.text.as_deref() == Some(words))
+            .unwrap_or_else(|| panic!("missing {words}"))
+            .text_style
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            (style.size, style.weight),
+            (expected.size, expected.weight),
+            "{words}"
+        );
+    };
+    rt.frame(0.);
+    assert_font(&rt, "Conversations", fonts.title);
+    assert_font(&rt, "Test room", fonts.emphasis);
+    assert_font(&rt, "Current", fonts.caption);
+    assert_font(&rt, "Test", fonts.label);
+    rt.state.page = super::Page::Conversation;
+    rt.invalidate();
+    rt.frame(0.);
+    assert_font(&rt, "Test room", fonts.title);
+    assert_font(&rt, "Sample reply", fonts.body);
+    assert_font(&rt, "Draft text", fonts.body);
+}

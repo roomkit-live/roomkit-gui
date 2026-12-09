@@ -1,4 +1,5 @@
 //! A notification occupies its own row above whichever view is open.
+use crate::typography::FontRole;
 use crate::{settings::close_button, state::State, theme::INK};
 use rune::{El, LiveRegion, ScrollSpec, TextStyle, col, icon, row, text};
 use rune_kit::{Kit, glyphs};
@@ -29,7 +30,11 @@ pub(super) fn banner(s: &State, height: f32, k: &Kit) -> Option<El> {
         .min_w(0.)
         .grow(1.)
         .gap(3.)
-        .child(text(title).font(TextStyle::new(14., 650.)).color(colors.fg))
+        .child(
+            text(title)
+                .font(FontRole::Emphasis.or(TextStyle::new(14., 650.)))
+                .color(colors.fg),
+        )
         .child(
             k.scroll_bar(
                 col()
@@ -44,7 +49,7 @@ pub(super) fn banner(s: &State, height: f32, k: &Kit) -> Option<El> {
                             .w_full()
                             .min_w(0.)
                             .wrap_anywhere()
-                            .font(TextStyle::new(14., 450.))
+                            .font(FontRole::Label.or(TextStyle::new(14., 450.)))
                             .color(*INK)
                             .selectable(true),
                     ),

@@ -123,7 +123,11 @@ pub(crate) fn group(title: &str, content: El) -> El {
     let surface = if title.is_empty() {
         surface
     } else {
-        surface.child(text(title).color(*INK).font(TextStyle::new(16.0, 600.0)))
+        surface.child(
+            text(title)
+                .color(*INK)
+                .font(FontRole::Emphasis.or(TextStyle::new(16.0, 600.0))),
+        )
     };
     surface.child(content)
 }

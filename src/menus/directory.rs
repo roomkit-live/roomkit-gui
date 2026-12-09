@@ -156,15 +156,18 @@ impl Directory {
         k: &Kit,
     ) -> El {
         let active = entry.role == (ChoiceRole::Configured { active: true });
-        let mut identity = row()
-            .min_w(0.)
-            .gap(8.)
-            .center_y()
-            .child(line(name(entry), TextStyle::new(14., 600.), *INK).shrink());
+        let mut identity = row().min_w(0.).gap(8.).center_y().child(
+            line(
+                name(entry),
+                FontRole::Emphasis.or(TextStyle::new(14., 600.)),
+                *INK,
+            )
+            .shrink(),
+        );
         if active {
             identity = identity.child(
                 text("In use")
-                    .font(TextStyle::new(11., 600.))
+                    .font(FontRole::Caption.or(TextStyle::new(11., 600.)))
                     .color(*LIGHT)
                     .px(7.)
                     .py(2.)

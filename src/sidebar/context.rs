@@ -26,7 +26,7 @@ pub(super) fn usage(s: &State, parts: &[MeterSegment], remainder: Option<&str>, 
         block = block.child(
             text(note)
                 .color(*INK)
-                .font(TextStyle::new(15.0, 600.0))
+                .font(FontRole::Emphasis.or(TextStyle::new(15.0, 600.0)))
                 .wrap(),
         );
         if let Some(name) = remainder {

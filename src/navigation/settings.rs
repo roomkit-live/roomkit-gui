@@ -86,8 +86,8 @@ pub(super) fn menu(s: &State, snap: &Snapshot, compact: bool, k: &Kit, layer: &m
         }
     }
     let mut menu_kit = k.clone();
-    menu_kit.ty.ui_compact = NAVIGATION_LABEL;
-    menu_kit.ty.small_medium = CAPTION_FONT;
+    menu_kit.ty.ui_compact = navigation_label();
+    menu_kit.ty.small_medium = caption_font();
     menu_kit.c.text_faint = *MUTED;
     menu.item(layout::menu_item(s)).build(&menu_kit, layer)
 }

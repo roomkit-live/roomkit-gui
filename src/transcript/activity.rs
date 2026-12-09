@@ -204,7 +204,7 @@ fn header(action: &str, outcome: &str, state: ToolState, expanded: bool, k: &Kit
     } else {
         text(state_label(state).0)
             .color(state_color(state, k))
-            .font(TextStyle::new(13.0, 600.0))
+            .font(FontRole::Emphasis.or(TextStyle::new(13.0, 600.0)))
     };
     let arrow = if expanded {
         k.glyph.chevron_down
@@ -224,7 +224,7 @@ fn header(action: &str, outcome: &str, state: ToolState, expanded: bool, k: &Kit
                 .min_w(0.0)
                 .truncate()
                 .help(action)
-                .font(TextStyle::new(13.0, 550.0))
+                .font(FontRole::Label.or(TextStyle::new(13.0, 550.0)))
                 .color(*INK),
         )
         .child(caption(outcome))

@@ -1,5 +1,6 @@
 //! Readable settings directories, detail reports and their host-owned actions.
 use super::*;
+use crate::typography::FontRole;
 use crate::{
     cards::{activate, close_action},
     state::State,
@@ -61,7 +62,7 @@ fn directory(
         let color = if destructive { k.c.danger.fg } else { *INK };
         let mut copy = col().min_w(0.).grow(1.).gap(3.).child(
             text(title)
-                .font(TextStyle::new(14., 600.))
+                .font(FontRole::Emphasis.or(TextStyle::new(14., 600.)))
                 .color(color)
                 .wrap_anywhere(),
         );
@@ -368,7 +369,7 @@ pub(crate) fn panel(s: &State, p: &PanelSpec, columns: usize, k: &Kit) -> Option
             .child(rune::icon(mark, 16.).color(ink).a11y_hidden())
             .child(
                 text(&section.title)
-                    .font(TextStyle::new(15., 600.))
+                    .font(FontRole::Emphasis.or(TextStyle::new(15., 600.)))
                     .color(*INK)
                     .wrap_anywhere(),
             );

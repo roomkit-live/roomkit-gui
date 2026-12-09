@@ -220,6 +220,7 @@ pub(crate) struct Composer {
 pub(crate) struct Presentation {
     pub photo: Option<crate::photo::Source>,
     pub light: bool,
+    pub typography: Option<crate::Typography>,
     pub navigation: NavigationOptions,
     pub welcome: Option<Box<WelcomeRenderer>>,
     pub sidebar: Option<Sidebar>,

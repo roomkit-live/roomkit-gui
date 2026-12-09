@@ -69,7 +69,11 @@ pub(crate) fn home(s: &State, picker: &ChoicePicker, columns: usize, k: &Kit) ->
                     col()
                         .min_w(0.)
                         .gap(2.)
-                        .child(text(name).font(TextStyle::new(18., 600.)).color(*INK))
+                        .child(
+                            text(name)
+                                .font(FontRole::Title.or(TextStyle::new(18., 600.)))
+                                .color(*INK),
+                        )
                         .child(caption(runtime)),
                 );
                 let mut buttons = row().flex_wrap().gap(8.).child(
@@ -196,7 +200,7 @@ pub(crate) fn listing(
             {
                 let mut identity = col().min_w(0.).grow(1.).gap(4.).child(
                     text(name)
-                        .font(TextStyle::new(14., 600.))
+                        .font(FontRole::Emphasis.or(TextStyle::new(14., 600.)))
                         .color(*INK)
                         .wrap_anywhere(),
                 );

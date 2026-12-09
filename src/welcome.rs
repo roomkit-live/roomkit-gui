@@ -18,7 +18,7 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
         } else {
             format!("{} · Start a conversation", s.app_title)
         })
-        .font(TextStyle::new(15.0, 500.0))
+        .font(FontRole::Body.or(TextStyle::new(15.0, 500.0)))
         .color(*INK)
         .align(Align::Center)
         .wrap(),
@@ -42,7 +42,7 @@ pub(super) fn screen(s: &State, snap: &Snapshot, width: f32, height: f32) -> El 
                 .gap(16.)
                 .child(
                     text(&action.description)
-                        .font(TextStyle::new(15., 450.))
+                        .font(FontRole::Body.or(TextStyle::new(15., 450.)))
                         .color(*INK)
                         .align(Align::Center)
                         .wrap(),

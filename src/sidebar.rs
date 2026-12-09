@@ -64,7 +64,7 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         .child(icon(&DETAILS, 18.0).color(*LIGHT).a11y_hidden())
         .child(
             heading(&sidebar.title)
-                .font(TextStyle::new(18.0, 650.0))
+                .font(FontRole::Title.or(TextStyle::new(18.0, 650.0)))
                 .min_w(0.0)
                 .grow(1.0),
         )
@@ -200,7 +200,7 @@ fn agent(s: &State, snap: &Snapshot) -> El {
             .child(
                 text(s.session.actor_name(&snap.selected_agent))
                     .color(*INK)
-                    .font(TextStyle::new(17.0, 650.0))
+                    .font(FontRole::Emphasis.or(TextStyle::new(17.0, 650.0)))
                     .min_w(0.0)
                     .grow(1.0)
                     .wrap_anywhere(),
@@ -226,7 +226,7 @@ fn metric(label: &str, value: &str, ink: Color) -> El {
                 .min_w(0.0)
                 .wrap_anywhere()
                 .color(ink)
-                .font(TextStyle::new(12.0, 550.0)),
+                .font(FontRole::Caption.or(TextStyle::new(12.0, 550.0))),
         )
 }
 
@@ -242,7 +242,7 @@ fn entry_view(e: &SidebarEntry, snap: &Snapshot, task_rooms: bool, k: &Kit) -> E
     let mut copy = col().grow(1.0).min_w(0.0).gap(2.0).child(
         text(&e.label)
             .wrap_anywhere()
-            .font(TextStyle::new(13.0, 500.0))
+            .font(FontRole::Label.or(TextStyle::new(13.0, 500.0)))
             .color(ink),
     );
     if !e.detail.is_empty() {

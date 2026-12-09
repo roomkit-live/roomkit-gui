@@ -5,7 +5,7 @@ mod thinking;
 
 use crate::state::State;
 use crate::theme::*;
-use crate::view::{BODY_FONT, body, button, render_markdown};
+use crate::view::{body, body_font, button, render_markdown};
 use roomkit_tui::protocol::{Decision, Item, Message, Snapshot};
 use rune::{El, TextStyle, col, el, row, text};
 use rune_kit::{Kit, Markdown, MarkdownStyle};
@@ -67,9 +67,9 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
 
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
     let font = if s.italic_messages.is_some_and(|style| style(m)) {
-        BODY_FONT.italic()
+        body_font().italic()
     } else {
-        BODY_FONT
+        body_font()
     };
     let attachments = m
         .images
@@ -101,7 +101,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .py(11.0)
             .fill(*SLATE)
             .radius(8.0)
-            .child(text("›").font(BODY_FONT).color(*LIGHT).a11y_hidden())
+            .child(text("›").font(body_font()).color(*LIGHT).a11y_hidden())
             .child(content.min_w(0.0).grow(1.0));
         let note = match s.session.steering(&m.id) {
             Some(roomkit_tui::Steering::Handed) => {
@@ -159,7 +159,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         .child(el().size(6.0, 6.0).radius(3.0).fill(*CYAN).a11y_hidden())
         .child(
             text(s.session.actor_name(&m.actor))
-                .font(TextStyle::new(13.0, 600.0))
+                .font(FontRole::Emphasis.or(TextStyle::new(13.0, 600.0)))
                 .color(*MUTED),
         );
     col()

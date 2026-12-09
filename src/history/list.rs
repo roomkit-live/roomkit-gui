@@ -71,7 +71,7 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
         .child(
             text("Conversations")
                 .color(*INK)
-                .font(TextStyle::new(13.0, 600.0))
+                .font(FontRole::Emphasis.or(TextStyle::new(13.0, 600.0)))
                 .grow(1.0),
         )
         .child(refresh);
@@ -180,7 +180,7 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
             rows = rows.child(
                 text(heading)
                     .role("heading")
-                    .font(TextStyle::new(12., 600.))
+                    .font(FontRole::Caption.or(TextStyle::new(12., 600.)))
                     .color(*MUTED)
                     .px(8.)
                     .pt(if count == 0 { 2. } else { 12. })
@@ -258,7 +258,7 @@ fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
     let mut name = col().min_w(0.).grow(1.).gap(3.).child(
         text(label)
             .truncate()
-            .font(TextStyle::new(if page { 15. } else { 13. }, 600.))
+            .font(FontRole::Emphasis.or(TextStyle::new(if page { 15. } else { 13. }, 600.)))
             .color(if current { *LIGHT } else { *INK }),
     );
     if page && !preview.is_empty() {

@@ -21,6 +21,7 @@ mod sidebar;
 mod state;
 mod theme;
 mod transcript;
+mod typography;
 mod view;
 mod voice;
 mod welcome;
@@ -39,6 +40,7 @@ use rune::{App, AppSpec, CloseResponse, QuitResponse, Tx};
 pub use rune_kit;
 use state::State;
 use std::io;
+pub use typography::Typography;
 
 /// Application-defined tool presentations, indexed by the host's tool names.
 pub type ToolPresentations =
@@ -131,6 +133,12 @@ impl Workspace {
     /// Choose which built-in navigation controls are visible.
     pub fn with_navigation(mut self, options: NavigationOptions) -> Self {
         self.presentation.navigation = options;
+        self
+    }
+
+    /// Apply the host's text styles to this window and its built-in controls.
+    pub fn with_typography(mut self, typography: Typography) -> Self {
+        self.presentation.typography = Some(typography);
         self
     }
 
@@ -330,10 +338,10 @@ fn run_window(
         .args([])
         .init(move || {
             let mut state = State::connected(client, observer, tools);
-            state.kit = theme::with_scheme(light, theme::kit);
             state.rail = navigation::Rail::load();
             state.app_title = title;
             configure(&mut state);
+            state.kit = theme::with_theme(light, state.presentation.typography, theme::kit);
             state
         })
         .on_close_request(|s, _: &mut Tx| {

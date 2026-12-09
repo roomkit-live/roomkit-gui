@@ -3,7 +3,7 @@ pub(crate) mod input;
 use crate::{
     state::{Page, State},
     theme::*,
-    view::{BODY_FONT, button, invoke, sheet},
+    view::{button, invoke, sheet},
 };
 use roomkit_tui::protocol::{Command, ModeState, Snapshot};
 use rune::{Align, Color, El, Icon, Key, TextStyle, Tx, col, el, icon, row, text};
@@ -132,7 +132,7 @@ fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         .child(settings)
         .child(
             caption(NOTE)
-                .font(rune::TextStyle::new(11.0, 400.0))
+                .font(FontRole::Caption.or(rune::TextStyle::new(11.0, 400.0)))
                 .align(Align::Center)
                 .max_w((width - 144.0).max(0.0))
                 .truncate()
@@ -173,7 +173,7 @@ pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
         .metrics
         .text_area
         .unwrap_or_else(|| rune_kit::TextAreaMetrics::kit(k));
-    let draft_font = BODY_FONT.lh(k.ty.text_xsmall.line_height);
+    let draft_font = FontRole::Body.or(TextStyle::new(15., 400.).lh(k.ty.text_xsmall.line_height));
     metrics.style = draft_font;
     let mut field = field;
     if let Some(words) = partial
@@ -364,7 +364,12 @@ fn host_settings(mut actions: El, s: &State, snap: &Snapshot, k: &Kit, style: To
             } else {
                 display
             };
-            let mut field = style.field(title, display, TextStyle::new(12.0, 450.0), color);
+            let mut field = style.field(
+                title,
+                display,
+                FontRole::Caption.or(TextStyle::new(12.0, 450.0)),
+                color,
+            );
             if style != Toolbar::Settings && command == "effort" {
                 field = field.role("img").label(&label);
             }
