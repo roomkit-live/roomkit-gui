@@ -1,6 +1,49 @@
 //! Project-owned history with a read-only catalogue and host-confirmed navigation.
 mod list;
+pub(crate) mod rename;
 pub(crate) use list::{list, offered};
+pub use rename::HistoryRename;
+
+/// Labels for catalogue editing controls, including keyboard and accessible names.
+#[derive(Clone, Copy)]
+pub struct HistoryActionLabels {
+    /// Rename action on a row.
+    pub rename: &'static str,
+    /// Delete action on a row.
+    pub delete: &'static str,
+    /// Editable title field.
+    pub title: &'static str,
+    /// Accept the edited title.
+    pub save: &'static str,
+    /// Dismiss an edit or confirmation.
+    pub cancel: &'static str,
+    /// Heading asking for deletion confirmation.
+    pub confirm: &'static str,
+    /// Commit permanent deletion.
+    pub delete_permanently: &'static str,
+    /// Progress while deletion completes.
+    pub deleting: &'static str,
+    /// Confirmation naming the target and explaining what will be removed.
+    pub warning: fn(&str) -> String,
+}
+
+impl Default for HistoryActionLabels {
+    fn default() -> Self {
+        Self {
+            rename: "Rename",
+            delete: "Delete",
+            title: "Conversation title",
+            save: "Save",
+            cancel: "Cancel",
+            confirm: "Delete conversation?",
+            delete_permanently: "Delete permanently",
+            deleting: "Deleting conversation…",
+            warning: |title| {
+                format!("“{title}” and its local message history will be permanently deleted.")
+            },
+        }
+    }
+}
 
 use roomkit_tui::protocol::{Choice, ConversationId, RequestId, Snapshot};
 use std::{

@@ -24,7 +24,7 @@ mod view;
 mod voice;
 mod welcome;
 
-pub use history::HistoryLoader;
+pub use history::{HistoryActionLabels, HistoryLoader, HistoryRename};
 pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
 pub use presentation::{ComposerView, NavigationOptions, SidebarAction, SidebarView, WelcomeView};
 pub use removal::{HistoryRemoval, RemovalTicket};
@@ -83,6 +83,8 @@ pub struct Workspace {
     app_icon: Option<&'static [u8]>,
     history: Option<HistoryLoader>,
     remove: Option<HistoryRemoval>,
+    rename: Option<HistoryRename>,
+    history_labels: HistoryActionLabels,
     presentation: presentation::Presentation,
     folder_field: Option<(&'static str, &'static str)>,
     removal_note: Option<&'static str>,
@@ -102,6 +104,18 @@ impl Workspace {
             remove: Some(remove),
             ..Self::default().with_history(history)
         }
+    }
+
+    /// Set the host's labels for conversation editing and deletion.
+    pub fn with_history_action_labels(mut self, labels: HistoryActionLabels) -> Self {
+        self.history_labels = labels;
+        self
+    }
+
+    /// Show a rename control on catalogue rows and save titles through the host.
+    pub fn with_history_rename(mut self, rename: HistoryRename) -> Self {
+        self.rename = Some(rename);
+        self
     }
 
     /// Enable the host's searchable catalogue independently of deletion.
@@ -238,7 +252,9 @@ impl Workspace {
                 s.presentation = self.presentation;
                 s.folder_field = self.folder_field;
                 s.removal_note = self.removal_note;
+                s.history_labels = self.history_labels;
                 s.prepare_removal = self.remove;
+                s.renaming = self.rename.map(history::rename::Renaming::new);
                 s.choice_roles = self.choices;
                 s.profile_editor = self.editor;
                 s.profile_actions = self.actions;
@@ -263,7 +279,7 @@ fn run_window(
     rune::orderly_exit();
     let spec = AppSpec {
         setup: Some(|s: &mut State, wake| {
-            s.brand = Some(theme::Brand::load(&rune::ImageCache::new(wake)))
+            s.load_images(std::sync::Arc::new(rune::ImageCache::new(wake)))
         }),
         poll: Some(State::poll),
         ..AppSpec::new(title, (1180.0, 800.0), State::default, view::window)

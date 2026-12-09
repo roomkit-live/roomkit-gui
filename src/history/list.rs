@@ -249,6 +249,9 @@ fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
         active: current,
     } = record;
     let id = &choice.value;
+    if s.renaming.as_ref().and_then(|r| r.target.as_deref()) == Some(id.as_str()) {
+        return super::rename::editor(s, k);
+    }
     let room = snap.conversation.clone();
     let target = id.clone();
     let disabled = s.navigation_locked() || (!current && !s.can_switch());
@@ -370,6 +373,9 @@ fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
             .group_border(*MUTED);
     }
     surface = surface.child(select.grow(1.).min_w(0.));
+    if s.renaming.is_some() {
+        surface = surface.child(super::rename::trigger(s, id, label, k));
+    }
     if s.prepare_removal.is_some() {
         surface = surface.child(crate::removal::trigger(s, &snap.conversation, id, label, k));
     }

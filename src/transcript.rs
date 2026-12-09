@@ -1,4 +1,5 @@
 mod activity;
+pub(crate) mod images;
 mod output;
 mod thinking;
 
@@ -70,13 +71,27 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
     } else {
         BODY_FONT
     };
+    let attachments = m
+        .images
+        .as_ref()
+        .filter(|images| s.previews.is_some() && images.fits(&m.text));
+    let words = attachments.map_or(m.text.as_str(), |images| &m.text[..images.text_end]);
     if snap.local_actor.as_ref() == Some(&m.actor) {
         let spoken = m.id.as_str().starts_with("voice-input-");
-        let content = body(&m.text).font(font);
+        let content = body(words).font(font);
         let content = if spoken {
             content.color(*CYAN)
         } else {
             content
+        };
+        let content = if let Some(images) = attachments {
+            let mut group = col().gap(8.).min_w(0.);
+            if !words.is_empty() {
+                group = group.child(content.key("words").wrap_anywhere());
+            }
+            group.child(images::gallery(s, &snap.conversation, m, images))
+        } else {
+            content.wrap_anywhere()
         };
         let bubble = row()
             .w_full()
@@ -87,7 +102,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .fill(*SLATE)
             .radius(8.0)
             .child(text("›").font(BODY_FONT).color(*LIGHT).a11y_hidden())
-            .child(content.wrap_anywhere().min_w(0.0).grow(1.0));
+            .child(content.min_w(0.0).grow(1.0));
         let note = match s.session.steering(&m.id) {
             Some(roomkit_tui::Steering::Handed) => {
                 "Sent to the running turn · waiting for its next step"
@@ -99,10 +114,19 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         return col().w_full().gap(3.0).child(bubble).child(caption(note));
     }
     let markdown = || {
-        let md = Markdown::new(&m.text)
+        let md = Markdown::new(words)
             .streaming(s.session.is_message_streaming(m))
             .style(MarkdownStyle::from_kit(k).body_font(font));
-        render_markdown(md, k)
+        let body = render_markdown(md, k);
+        if let Some(images) = attachments {
+            let mut group = col().gap(8.);
+            if !words.is_empty() {
+                group = group.child(body.key("words"));
+            }
+            group.child(images::gallery(s, &snap.conversation, m, images))
+        } else {
+            body
+        }
     };
     if m.actor.as_str().starts_with("voice:") {
         let speaker = s.session.actor_name(&m.actor);

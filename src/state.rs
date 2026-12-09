@@ -27,6 +27,7 @@ pub(crate) struct State {
     pub kit: rune_kit::Kit,
     pub presentation: crate::presentation::Presentation,
     pub brand: Option<crate::theme::Brand>,
+    pub previews: Option<crate::transcript::images::Previews>,
     pub app_title: &'static str,
     pub tools: crate::ToolPresentations,
     pub agent_tools: Vec<(&'static str, &'static str, &'static str)>,
@@ -51,6 +52,9 @@ pub(crate) struct State {
     pub removal_note: Option<&'static str>,
     pub prepare_removal: Option<crate::HistoryRemoval>,
     pub history_filter: TextEdit,
+    pub renaming: Option<crate::history::rename::Renaming>,
+    pub title_edit: TextEdit,
+    pub history_labels: crate::HistoryActionLabels,
     pub details: Option<bool>,
     pub rail: crate::navigation::Rail,
     pub visible_items: usize,
@@ -71,6 +75,7 @@ impl Default for State {
             kit: crate::theme::kit(),
             presentation: Default::default(),
             brand: None,
+            previews: None,
             app_title: "RoomKit",
             tools: Default::default(),
             choice_roles: None,
@@ -96,6 +101,9 @@ impl Default for State {
             removal_note: None,
             prepare_removal: None,
             history_filter: TextEdit::default(),
+            renaming: None,
+            title_edit: TextEdit::default(),
+            history_labels: Default::default(),
             details: None,
             rail: Default::default(),
             visible_items: 64,
@@ -122,6 +130,15 @@ impl State {
             session: Session::new(Limits::default()).with_observer(observer),
             ..Self::default()
         }
+    }
+
+    pub(crate) fn load_images(&mut self, cache: std::sync::Arc<rune::ImageCache>) {
+        self.brand = Some(crate::theme::Brand::load(&cache));
+        self.previews = self
+            .client
+            .as_ref()
+            .and_then(Client::image_reader)
+            .map(|reader| crate::transcript::images::Previews::new(reader, cache));
     }
 
     pub fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
@@ -153,8 +170,10 @@ impl State {
                 .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"));
             changed |= history.poll(room);
         }
+        changed |= self.previews.as_ref().is_some_and(|p| p.changed());
         changed |= crate::image_picker::poll(self);
         changed |= crate::removal::poll(self);
+        changed |= crate::history::rename::poll(self);
         changed |= self.request_choices();
         changed |= self.request_search();
         changed |= crate::forms::models::lookup(self);
@@ -260,7 +279,11 @@ impl State {
         room: ConversationId,
         literal: bool,
     ) {
+        crate::history::rename::cancel(self);
         self.image_pick = None;
+        if let Some(previews) = &mut self.previews {
+            previews.clear();
+        }
         if let Some(previous) = previous
             && !self.edit.text.is_empty()
         {

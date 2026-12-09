@@ -44,8 +44,8 @@ pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str,
     };
     IconButton::from_el(glyph)
         .variant(IconButtonVariant::GhostMuted)
-        .label(format!("Delete {label}"))
-        .help("Delete conversation")
+        .label(format!("{} {label}", s.history_labels.delete))
+        .help(s.history_labels.delete)
         .disabled(!s.can_switch())
         .on_press_tx(move |s: &mut State, tx| {
             if !s.can_switch()
@@ -84,27 +84,23 @@ pub(crate) fn sheet_for(s: &State, k: &Kit) -> Option<El> {
         let target = removal.target.clone();
         let actions = row()
             .gap(8.0)
-            .child(button("Cancel", cancel, k).key("cancel-removal"))
+            .child(button(s.history_labels.cancel, cancel, k).key("cancel-removal"))
             .child(
-                rune_kit::Button::new("Delete permanently")
+                rune_kit::Button::new(s.history_labels.delete_permanently)
                     .variant(rune_kit::ButtonVariant::Danger)
                     .on_press(move |s: &mut State| confirm(s, &target))
                     .build(k),
             );
-        card = card.child(heading("Delete conversation?")).child(
-            body(format!(
-                "“{}” and its local message history will be permanently deleted.",
-                removal.label
-            ))
-            .wrap_anywhere(),
-        );
+        card = card
+            .child(heading(s.history_labels.confirm))
+            .child(body((s.history_labels.warning)(&removal.label)).wrap_anywhere());
         if let Some(note) = s.removal_note {
             card = card.child(body(note));
         }
         card = card.child(actions).on_escape(|s: &mut State, _| cancel(s));
     } else {
         card = card
-            .child(heading("Deleting conversation…"))
+            .child(heading(s.history_labels.deleting))
             .child(body(&removal.label));
     }
     Some(col().grow(1.0).w_full().padding(18.0).center().child(card))
