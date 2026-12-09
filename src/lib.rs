@@ -166,7 +166,30 @@ impl Workspace {
     ) -> Self {
         self.presentation.photo = Some(photo::Source {
             labels,
-            capture: std::sync::Arc::new(capture),
+            kind: photo::SourceKind::Still(std::sync::Arc::new(capture)),
+        });
+        self
+    }
+
+    /// Open a modal camera window. The producer publishes local preview frames until
+    /// the cancellation channel disconnects. The shutter freezes the current frame.
+    pub fn with_camera_viewfinder(
+        mut self,
+        labels: PhotoLabels,
+        shutter_label: &'static str,
+        hint: &'static str,
+        stream: impl Fn(&std::sync::mpsc::Receiver<()>, rune::Pixels) -> Result<(), String>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.presentation.photo = Some(photo::Source {
+            labels,
+            kind: photo::SourceKind::Viewfinder {
+                stream: std::sync::Arc::new(stream),
+                shutter_label,
+                hint,
+            },
         });
         self
     }

@@ -96,6 +96,10 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
     let shell = shell.on_key_preview(|s: &mut State, key, tx| {
+        if let Some(window) = &s.camera_window {
+            window.focus();
+            return true;
+        }
         if key.key == rune::Key::Escape {
             if tx.key_repeat() {
                 return true;
@@ -119,7 +123,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let show_history = s.page == Page::History
         && (sidebar.is_some() || s.rail.reserves_icons(width))
         && crate::history::offered(s, snap);
-    let modal = s.modal()
+    let modal = (s.modal() && s.camera_window.is_none())
         || s.closing
         || show_history
         || matches!(s.page, Page::Commands | Page::Modes | Page::ReplySettings);
@@ -288,6 +292,16 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     };
     for el in layer {
         shell = shell.child(el);
+    }
+    if let Some(window) = &s.camera_window {
+        let window = window.clone();
+        return shell.child(
+            rune::el()
+                .key("camera-modal-parent")
+                .pin(Some(0.), Some(0.), Some(0.), Some(0.))
+                .modal(false, |_: &mut State| {})
+                .on_press(move |_: &mut State| window.focus()),
+        );
     }
     if s.copied_until.is_some() {
         shell.child(

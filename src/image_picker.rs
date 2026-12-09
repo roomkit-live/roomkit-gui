@@ -77,10 +77,10 @@ pub(crate) fn overlay(s: &State, snap: &Snapshot, k: &Kit, layer: &mut Vec<El>) 
         .item(
             rune_kit::MenuItem::new(labels.take)
                 .key("take-photo")
-                .on_select(move |s: &mut State| {
+                .on_select_tx(move |s: &mut State, tx| {
                     s.image_menu = false;
                     if available(s, &camera_room) {
-                        crate::photo::start(s);
+                        crate::photo::viewfinder::open(s, tx);
                     }
                 }),
         )

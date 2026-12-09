@@ -1,4 +1,5 @@
 //! Stage one host-captured still in its original conversation after a local preview.
+pub(crate) mod viewfinder;
 use crate::{image_picker, state::State, view};
 use roomkit_tui::protocol::ImageUpload;
 use rune::{El, Pixels, SurfaceFit, el, row};
@@ -44,11 +45,24 @@ impl Default for PhotoLabels {
 type Capture = dyn Fn(&mpsc::Receiver<()>) -> Result<Vec<u8>, String> + Send + Sync;
 pub(crate) struct Source {
     pub labels: PhotoLabels,
-    pub capture: Arc<Capture>,
+    pub kind: SourceKind,
+}
+pub(crate) enum SourceKind {
+    Still(Arc<Capture>),
+    Viewfinder {
+        stream: Arc<viewfinder::Stream>,
+        shutter_label: &'static str,
+        hint: &'static str,
+    },
 }
 pub(crate) enum Review {
     Taking {
         _cancel: mpsc::Sender<()>,
+        result: mpsc::Receiver<Result<Photo, String>>,
+    },
+    Live(viewfinder::Live),
+    Preparing {
+        preview: Pixels,
         result: mpsc::Receiver<Result<Photo, String>>,
     },
     Ready(Photo),
@@ -62,7 +76,13 @@ pub(crate) fn start(s: &mut State) {
     let Some(source) = &s.presentation.photo else {
         return;
     };
-    let capture = source.capture.clone();
+    let capture = match &source.kind {
+        SourceKind::Viewfinder { stream, .. } => {
+            s.photo = Some(Review::Live(viewfinder::Live::new(stream.clone())));
+            return;
+        }
+        SourceKind::Still(capture) => capture.clone(),
+    };
     let (cancel, cancelled) = mpsc::channel();
     let (done, result) = mpsc::channel();
     s.photo = Some(Review::Taking {
@@ -94,8 +114,17 @@ pub(crate) fn poll(s: &mut State) -> bool {
         s.photo = None;
         return true;
     }
-    let Some(Review::Taking { result, .. }) = &s.photo else {
-        return false;
+    let result = match &mut s.photo {
+        Some(Review::Live(live)) => match live.poll() {
+            Ok(changed) => return changed,
+            Err(error) => {
+                s.session.report_error(error);
+                s.photo = None;
+                return true;
+            }
+        },
+        Some(Review::Preparing { result, .. } | Review::Taking { result, .. }) => result,
+        _ => return false,
     };
     let outcome = match result.try_recv() {
         Ok(outcome) => outcome,
@@ -122,12 +151,16 @@ fn attach(s: &mut State) {
 }
 
 pub(crate) fn sheet(s: &State, k: &Kit) -> Option<El> {
+    if s.camera_window.is_some() {
+        return None;
+    }
     let labels = s.presentation.photo.as_ref()?.labels;
     let mut actions = row()
         .gap(8.)
         .flex_wrap()
         .child(view::button(labels.cancel, |s| s.photo = None, k).key("cancel-photo"));
     let (title, content) = match s.photo.as_ref()? {
+        Review::Live(_) | Review::Preparing { .. } => return None,
         Review::Taking { .. } => (labels.take, view::body(labels.waiting)),
         Review::Ready(photo) => {
             actions = actions

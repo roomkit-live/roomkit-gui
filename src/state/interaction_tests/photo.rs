@@ -35,10 +35,10 @@ fn camera_menu_reviews_retakes_and_only_stages_an_explicit_choice() {
             attach: "Use photo",
             cancel: "Cancel",
         },
-        capture: Arc::new(move |_| {
+        kind: crate::photo::SourceKind::Still(Arc::new(move |_| {
             calls.fetch_add(1, Ordering::SeqCst);
             Ok(include_bytes!("../../../assets/roomkit-mark-512.png").to_vec())
-        }),
+        })),
     });
     let mut rt = Runtime::new(s, crate::view::window, (1000., 740.), Env::new(true, 1.));
     click(&mut rt, "attach-image");
@@ -75,7 +75,7 @@ fn changing_room_cancels_the_camera_worker() {
     let (finished, exited) = std::sync::mpsc::channel();
     s.presentation.photo = Some(Source {
         labels: crate::PhotoLabels::default(),
-        capture: Arc::new(move |cancel| {
+        kind: crate::photo::SourceKind::Still(Arc::new(move |cancel| {
             assert!(
                 cancel
                     .recv_timeout(Duration::from_secs(3))
@@ -83,7 +83,7 @@ fn changing_room_cancels_the_camera_worker() {
             );
             finished.send(()).unwrap();
             Err("cancelled".into())
-        }),
+        })),
     });
     crate::photo::start(&mut s);
     s.apply(Event::Snapshot(Snapshot::new(
@@ -93,4 +93,57 @@ fn changing_room_cancels_the_camera_worker() {
     )));
     exited.recv_timeout(Duration::from_secs(3)).unwrap();
     assert!(s.photo.is_none() && s.session.images().is_empty() && s.session.error().is_none());
+}
+
+#[test]
+fn camera_stream_waits_for_shutter_and_freezes_the_frame_chosen_by_the_user() {
+    use crate::photo::{SourceKind, viewfinder};
+    use base64::Engine;
+    use std::sync::mpsc;
+
+    let mut snap = Snapshot::new("camera", "Project", Actor::new("agent", "Agent"));
+    snap.can_attach_images = true;
+    let (mut s, _host) = state(snap);
+    let (opened, sink) = mpsc::channel();
+    let (stopped, released) = mpsc::channel();
+    s.presentation.photo = Some(Source {
+        labels: crate::PhotoLabels::default(),
+        kind: SourceKind::Viewfinder {
+            shutter_label: "Shutter",
+            hint: "Draft",
+            stream: Arc::new(move |stop, pixels| {
+                opened.send(pixels).unwrap();
+                let _ = stop.recv();
+                stopped.send(()).unwrap();
+                Ok(())
+            }),
+        },
+    });
+    crate::photo::start(&mut s);
+    let pixels = sink.recv_timeout(Duration::from_secs(2)).unwrap();
+    let mut rt = Runtime::new(s, viewfinder::window, (560., 450.), Env::new(true, 1.));
+    // A changing source must keep the camera active until the shutter is pressed.
+    for rgba in [[4, 5, 6, 255], [127, 22, 49, 255]] {
+        pixels.set(1, 1, rgba.to_vec());
+        crate::photo::poll(&mut rt.state);
+        rt.frame(0.);
+        assert!(matches!(rt.state.photo, Some(Review::Live(_))));
+        assert!(rt.state.session.images().is_empty());
+    }
+    click(&mut rt, "camera-shutter");
+    released.recv_timeout(Duration::from_secs(2)).unwrap();
+    pixels.set(1, 1, vec![0, 0, 0, 255]);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !matches!(rt.state.photo, Some(Review::Ready(_))) {
+        crate::photo::poll(&mut rt.state);
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    assert!(rt.state.session.images().is_empty());
+    click(&mut rt, "use-photo");
+    let png = base64::engine::general_purpose::STANDARD
+        .decode(&rt.state.session.images()[0].data)
+        .unwrap();
+    let rgba = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert_eq!(rgba.as_raw(), &[127, 22, 49, 255]);
 }
