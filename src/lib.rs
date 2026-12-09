@@ -7,6 +7,7 @@ mod dialogs;
 mod forms;
 mod history;
 mod image_picker;
+mod labels;
 mod menus;
 mod model_library;
 mod navigation;
@@ -27,6 +28,9 @@ mod voice;
 mod welcome;
 
 pub use history::{HistoryActionLabels, HistoryLoader, HistoryRename};
+pub use labels::{
+    AttachmentLabels, ComposerLabels, HistoryListLabels, InterfaceLabels, StatusLabels, VoiceLabels,
+};
 pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
 pub use photo::PhotoLabels;
 pub use presentation::{
@@ -92,6 +96,7 @@ pub struct Workspace {
     remove: Option<HistoryRemoval>,
     rename: Option<HistoryRename>,
     history_labels: HistoryActionLabels,
+    labels: InterfaceLabels,
     presentation: presentation::Presentation,
     folder_field: Option<(&'static str, &'static str)>,
     removal_note: Option<&'static str>,
@@ -117,6 +122,15 @@ impl Workspace {
             remove: Some(remove),
             ..Self::default().with_history(history)
         }
+    }
+
+    /// Word the conversation workspace in the host's language: the composer,
+    /// voice controls, notices, run status, conversation list and image
+    /// errors. Defaults are English.
+    #[must_use]
+    pub fn with_interface_labels(mut self, labels: InterfaceLabels) -> Self {
+        self.labels = labels;
+        self
     }
 
     /// Set the host's labels for conversation editing and deletion.
@@ -321,10 +335,14 @@ impl Workspace {
             self.presentation.light,
             move |s| {
                 s.history = self.history.map(history::History::new);
+                if let Some(history) = &mut s.history {
+                    history.unavailable = self.labels.history.unavailable;
+                }
                 s.presentation = self.presentation;
                 s.folder_field = self.folder_field;
                 s.removal_note = self.removal_note;
                 s.history_labels = self.history_labels;
+                s.labels = self.labels;
                 s.prepare_removal = self.remove;
                 s.renaming = self.rename.map(history::rename::Renaming::new);
                 s.choice_roles = self.choices;

@@ -71,7 +71,7 @@ pub(crate) fn form_view(s: &State, spec: &FormSpec, columns: usize, k: &Kit) -> 
         let mut fields = col().gap(12.0);
         if !spec.description.is_empty() {
             fields = fields.child(if spec.description_markdown {
-                markdown(&spec.description, k)
+                markdown(s, &spec.description, k)
             } else {
                 body(&spec.description)
             });
@@ -169,7 +169,7 @@ fn settings_form(
         actions,
         (!spec.description.is_empty()).then(|| {
             if spec.description_markdown {
-                markdown(&spec.description, k)
+                markdown(s, &spec.description, k)
             } else {
                 caption(&spec.description)
             }
@@ -223,7 +223,7 @@ fn provider(s: &State, spec: &FormSpec, actions: El, columns: usize, busy: bool,
     let mut body = col().w_full().min_w(0.).padding(16.).gap(12.);
     if !spec.description.is_empty() {
         body = body.child(if spec.description_markdown {
-            markdown(&spec.description, k)
+            markdown(s, &spec.description, k)
         } else {
             caption(&spec.description)
         });

@@ -30,9 +30,10 @@ pub(crate) struct Removal {
 }
 
 pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str, k: &Kit) -> El {
+    let untitled = s.labels.history.untitled;
     let label = match label.trim() {
-        "" => "Untitled conversation",
-        value if value == id => "Untitled conversation",
+        "" => untitled,
+        value if value == id => untitled,
         value => value,
     };
     let (origin, target, name) = (origin.clone(), id.to_owned(), label.to_owned());

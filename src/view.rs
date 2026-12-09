@@ -49,24 +49,22 @@ pub(crate) fn invoke(name: &str, arg: &str) -> Command {
     }
 }
 
-pub(crate) fn markdown(content: &str, k: &Kit) -> El {
-    render_markdown(Markdown::new(content), k)
+pub(crate) fn markdown(s: &State, content: &str, k: &Kit) -> El {
+    render_markdown(s, Markdown::new(content), k)
 }
 
-pub(crate) fn render_markdown(md: Markdown, k: &Kit) -> El {
-    crate::copy::markdown(md, k)
+pub(crate) fn render_markdown(s: &State, md: Markdown, k: &Kit) -> El {
+    crate::copy::markdown(md, s.labels.status, k)
         .selectable(true)
         .tasks_read_only()
         .on_link_tx(|s: &mut State, url, tx| {
             let result = tx.open_url_then(url, |s: &mut State, result, _| {
                 if result.is_err() {
-                    s.session.report_error(
-                        "Could not open the link. Use Copy Link to open it manually.",
-                    );
+                    s.session.report_error(s.labels.status.link_failed);
                 }
             });
             if result.is_err() {
-                s.session.report_error("This link cannot be opened.");
+                s.session.report_error(s.labels.status.link_refused);
             }
         })
         .wrap_anywhere(true)
@@ -120,7 +118,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     });
     let Some(snap) = s.session.snapshot() else {
         let opening = crate::notification::banner(s, height, k)
-            .unwrap_or_else(|| body("Opening conversation…"));
+            .unwrap_or_else(|| body(s.labels.status.opening));
         return shell.padding(16.).child(opening);
     };
     let show_history = s.page == Page::History
@@ -193,18 +191,18 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     };
     let mut space = if s.closing {
         sheet(
-            "Close this conversation?",
+            s.labels.status.close_title,
             None,
             body(
                 s.session
                     .exit_warning()
-                    .unwrap_or("Closing stops active work and discards unsent input."),
+                    .unwrap_or(s.labels.status.close_warning),
             ),
             row()
                 .gap(8.0)
-                .child(button("Keep open", |s| s.closing = false, k))
+                .child(button(s.labels.status.keep_open, |s| s.closing = false, k))
                 .child(
-                    primary("Close window")
+                    primary(s.labels.status.close_window)
                         .on_press_tx(|_: &mut State, tx| tx.quit())
                         .build(k),
                 ),
@@ -319,7 +317,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
                 .fill(*SLATE)
                 .border(1., *LINE)
                 .child(rune::icon(k.glyph.check, 14.).color(k.c.success.fg))
-                .child(caption("Copied to clipboard").color(*INK))
+                .child(caption(s.labels.status.copied).color(*INK))
                 .a11y_hidden(),
         )
     } else {
@@ -390,7 +388,7 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     );
     if !s.timeline_at_bottom {
         area = area.child(
-            Button::new("Back to bottom")
+            Button::new(s.labels.status.back_to_bottom)
                 .variant(ButtonVariant::Outline)
                 .on_press_tx(move |_: &mut State, tx| tx.scroll_to_bottom(&timeline))
                 .build(k),
@@ -419,16 +417,17 @@ fn active_status(s: &State, snap: &Snapshot) -> String {
     use roomkit_tui::ThoughtState;
     use roomkit_tui::protocol::{Item, ToolState};
 
+    let words = &s.labels.status;
     let Some(run) = s.session.active_run() else {
-        return "Waiting for the host…".into();
+        return words.waiting_for_host.into();
     };
     for item in snap.items.iter().rev() {
         match item {
             Item::Tool {
                 run: owner, call, ..
             } if owner == run => match call.state {
-                ToolState::Running => return format!("Running {}", call.name),
-                ToolState::Pending => return format!("Waiting to run {}", call.name),
+                ToolState::Running => return (words.running)(&call.name),
+                ToolState::Pending => return (words.waiting_to_run)(&call.name),
                 _ => (),
             },
             Item::Thinking(t)
@@ -439,15 +438,15 @@ fn active_status(s: &State, snap: &Snapshot) -> String {
                         ThoughtState::Open(_)
                     ) =>
             {
-                return "Receiving reasoning…".into();
+                return words.receiving_reasoning.into();
             }
             Item::Message(m) if s.session.is_message_streaming(m) && !m.text.trim().is_empty() => {
-                return "Receiving a response…".into();
+                return words.receiving_response.into();
             }
             _ => (),
         }
     }
-    "Waiting for agent output…".into()
+    words.waiting_for_output.into()
 }
 
 fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
@@ -463,17 +462,18 @@ fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
         bar = bar.child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k));
         Some(active_status(s, snap))
     } else {
+        let words = &s.labels.status;
         s.session
             .execution_outcome()
             .map(|outcome| match outcome {
-                RunOutcome::Completed => "Execution completed",
-                RunOutcome::Failed if s.session.run_exceeded_context() => "Context limit exceeded",
+                RunOutcome::Completed => words.completed,
+                RunOutcome::Failed if s.session.run_exceeded_context() => words.context_exceeded,
                 RunOutcome::Failed => s
                     .session
                     .run_stop_reason()
-                    .map_or("Execution failed", |reason| reason.label()),
-                RunOutcome::Interrupted => "Execution interrupted",
-                _ => "Execution finished",
+                    .map_or(words.failed, words.stop_reason),
+                RunOutcome::Interrupted => words.interrupted,
+                _ => words.finished,
             })
             .map(str::to_owned)
     };
@@ -482,7 +482,9 @@ fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
             Some(seconds) if !s.working() || s.session.active_run().is_some() => {
                 format!("{label} · {}", elapsed(seconds))
             }
-            None if s.session.active_run().is_some() => format!("{label} · elapsed unknown"),
+            None if s.session.active_run().is_some() => {
+                format!("{label} · {}", s.labels.status.elapsed_unknown)
+            }
             _ => label.to_owned(),
         };
         bar = bar.child(caption(status));

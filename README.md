@@ -90,7 +90,10 @@ independently of the standard rail's saved layout. `with_composer` supplies the
 native editor and send control to a host layout. `with_light_theme` applies to
 the window, transcript and built-in pages. Hosts can provide a square PNG with
 `Workspace::with_app_icon`. A custom composer can place `ComposerView::attach_image`
-where it accepts image attachments. The picker reads PNG and JPEG files.
+where it accepts image attachments. The picker reads PNG and JPEG files, turns
+a phone's photo upright and reduces it to the attachment limits.
+`with_interface_labels` words the composer, voice controls, notices, run status,
+conversation list and image errors in the host's language.
 
 ## Crate layout
 

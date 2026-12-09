@@ -68,6 +68,8 @@ pub(crate) struct History {
     error: Option<String>,
     title: String,
     pub switching: Option<RequestId>,
+    /// What the list says when the host stops answering.
+    pub unavailable: &'static str,
 }
 
 impl History {
@@ -81,6 +83,7 @@ impl History {
             error: None,
             title: String::new(),
             switching: None,
+            unavailable: crate::HistoryListLabels::default().unavailable,
         }
     }
 
@@ -122,7 +125,7 @@ impl History {
         let result = match rx.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Empty) => return moved || changed,
-            Err(TryRecvError::Disconnected) => Err("Conversation history is unavailable.".into()),
+            Err(TryRecvError::Disconnected) => Err(self.unavailable.into()),
         };
         let stale = self.room.as_ref() != Some(requested);
         self.pending = None;

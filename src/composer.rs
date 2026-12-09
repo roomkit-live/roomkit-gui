@@ -37,8 +37,8 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     };
     let has_input = can_send(s);
     let send = IconButton::new(glyph)
-        .label("Send")
-        .help("Send message (Enter)")
+        .label(s.labels.composer.send)
+        .help(s.labels.composer.send_help)
         .variant(variant)
         .on_press(State::submit)
         .disabled(!has_input || s.session.sends_after_interruption())
@@ -53,15 +53,13 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     let field = editor(s, field, k);
     let mut composer = col().w_full().min_w(0.0).gap(4.0);
     if s.session.sends_after_interruption() {
-        composer = composer.child(caption(
-            "Waiting for the current work to stop · Esc to cancel",
-        ));
+        composer = composer.child(caption(s.labels.composer.waiting_to_send));
     } else if s.can_send_now()
         && snap.can_steer
         && !s.edit.text.trim().is_empty()
         && s.session.images().is_empty()
     {
-        composer = composer.child(caption("Enter sends to the running turn at its next step."));
+        composer = composer.child(caption(s.labels.composer.steer_hint));
     }
     let composer = input::with_choices(composer, s, k);
     if let Some(layout) = layout {
@@ -123,7 +121,7 @@ fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     if let Some(voice) = crate::voice::controls(s, snap, k, compact) {
         call = call.child(voice);
     }
-    const NOTE: &str = "AI can make mistakes.";
+    let note = s.labels.composer.note;
     row()
         .w_full()
         .min_w(0.0)
@@ -131,12 +129,12 @@ fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         .gap(6.0)
         .child(settings)
         .child(
-            caption(NOTE)
+            caption(note)
                 .font(FontRole::Caption.or(rune::TextStyle::new(11.0, 400.0)))
                 .align(Align::Center)
                 .max_w((width - 144.0).max(0.0))
                 .truncate()
-                .help(NOTE),
+                .help(note),
         )
         .child(call)
 }
@@ -185,10 +183,11 @@ pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
         editor_kit.c.text_faint = *CYAN;
     }
     editor_kit.metrics.text_area = Some(metrics);
-    let mut area = col()
-        .w_full()
-        .min_w(0.0)
-        .child(editor_field(field, &editor_kit));
+    let mut area = col().w_full().min_w(0.0).child(editor_field(
+        field,
+        s.labels.composer.message,
+        &editor_kit,
+    ));
     if let Some(words) = partial
         && !s.edit.text.is_empty()
     {
@@ -202,10 +201,10 @@ pub(super) fn editor(s: &State, field: TextArea, k: &Kit) -> El {
     area
 }
 
-fn editor_field(field: TextArea, k: &Kit) -> El {
+fn editor_field(field: TextArea, label: &str, k: &Kit) -> El {
     field
         .width(None)
-        .label("Message")
+        .label(label)
         .on_edit(|s: &mut State| &mut s.edit)
         .on_input_paste(paste_image)
         .on_key(|s: &mut State, key, _| {
@@ -388,7 +387,7 @@ pub(super) fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit)
     {
         actions = actions.child(
             button(
-                "Interrupt",
+                s.labels.composer.interrupt,
                 move |s| {
                     s.send(Command::Interrupt { run: run.clone() });
                 },
@@ -400,7 +399,7 @@ pub(super) fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit)
     if !s.session.images().is_empty() {
         actions = actions.child(
             button(
-                format!("Remove image ({})", s.session.images().len()),
+                (s.labels.composer.remove_image)(s.session.images().len()),
                 |s| s.session.remove_last_image(),
                 k,
             )
@@ -408,15 +407,16 @@ pub(super) fn work_actions(mut actions: El, s: &State, snap: &Snapshot, k: &Kit)
         );
     }
     if !s.session.sends_after_interruption() && s.can_send_now() {
+        let words = &s.labels.composer;
         let label = if can_send(s) {
-            "Send now"
+            words.send_now
         } else {
-            "Answer now"
+            words.answer_now
         };
         actions = actions.child(
             Button::new(label)
                 .variant(ButtonVariant::Outline)
-                .help("Interrupt the current work and answer now (Ctrl+Enter or Ctrl+S)")
+                .help(words.send_now_help)
                 .on_press(State::send_now)
                 .build(k),
         );
@@ -491,7 +491,7 @@ fn paste_image(s: &mut State, pasted: &rune::ClipboardContent, _: &mut rune::Tx)
         || u64::from(width) * u64::from(height) > MAX_IMAGE_PIXELS
     {
         s.session
-            .report_error("The clipboard image exceeds the attachment limit.");
+            .report_error(s.labels.attachments.clipboard_too_large);
         return true;
     }
     s.session.set_draft(&s.edit.text);
@@ -501,9 +501,8 @@ fn paste_image(s: &mut State, pasted: &rune::ClipboardContent, _: &mut rune::Tx)
         width,
         height,
     );
-    match s.session.add_image(upload) {
-        Ok(()) => {}
-        Err(error) => s.session.report_error(error.to_string()),
+    if let Err(error) = s.session.add_image(upload) {
+        s.report_session_error(&error);
     }
     true
 }

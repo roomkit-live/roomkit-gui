@@ -15,7 +15,7 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
     let first = snap.items.len().saturating_sub(s.visible_items);
     if first > 0 {
         list = list.child(button(
-            "Show earlier messages",
+            s.labels.status.earlier,
             |s| s.visible_items = s.visible_items.saturating_add(64),
             k,
         ));
@@ -104,11 +104,9 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
             .child(text("›").font(body_font()).color(*LIGHT).a11y_hidden())
             .child(content.min_w(0.0).grow(1.0));
         let note = match s.session.steering(&m.id) {
-            Some(roomkit_tui::Steering::Handed) => {
-                "Sent to the running turn · waiting for its next step"
-            }
-            Some(roomkit_tui::Steering::Read) => "Read by the running turn",
-            Some(roomkit_tui::Steering::OwnTurn) => "Answered in its own turn",
+            Some(roomkit_tui::Steering::Handed) => s.labels.composer.handed,
+            Some(roomkit_tui::Steering::Read) => s.labels.composer.read,
+            Some(roomkit_tui::Steering::OwnTurn) => s.labels.composer.own_turn,
             _ => return bubble,
         };
         return col().w_full().gap(3.0).child(bubble).child(caption(note));
@@ -117,7 +115,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
         let md = Markdown::new(words)
             .streaming(s.session.is_message_streaming(m))
             .style(MarkdownStyle::from_kit(k).body_font(font));
-        let body = render_markdown(md, k);
+        let body = render_markdown(s, md, k);
         if let Some(images) = attachments {
             let mut group = col().gap(8.);
             if !words.is_empty() {

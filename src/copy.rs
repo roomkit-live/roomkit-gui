@@ -14,29 +14,31 @@ pub(crate) fn button(label: &str, source: String, k: &Kit) -> El {
             tx.copy_then(&source, |s: &mut State, result, tx| match result {
                 Ok(()) => {
                     s.copied_until = Some(Instant::now() + Duration::from_secs(2));
-                    tx.announce("Copied to clipboard", LiveRegion::Polite);
+                    tx.announce(s.labels.status.copied, LiveRegion::Polite);
                 }
-                Err(_) => s.session.report_error("Could not copy to the clipboard."),
+                Err(_) => s.session.report_error(s.labels.status.copy_failed),
             });
         })
         .build(k)
 }
 
-pub(crate) fn markdown(md: Markdown, k: &Kit) -> Markdown {
+pub(crate) fn markdown(md: Markdown, words: crate::StatusLabels, k: &Kit) -> Markdown {
     let code_kit = k.clone();
     let diff_kit = k.clone();
     md.code_frame(move |card, frame| {
         let lang = frame.language.unwrap_or("");
         let action = match lang {
-            "bash" | "sh" | "shell" | "zsh" | "fish" | "powershell" | "pwsh" => "Copy command",
-            _ => "Copy code",
+            "bash" | "sh" | "shell" | "zsh" | "fish" | "powershell" | "pwsh" => words.copy_command,
+            _ => words.copy_code,
         };
         frame_view(card, lang, action, frame.source, &code_kit)
     })
     // All windows use the same RoomKit kit. The button depends only on the fence's source
     // and language, which Rune tracks when memoizing a settled code block.
     .code_frame_key("roomkit-code-frame")
-    .diff_frame(move |card, frame| frame_view(card, "diff", "Copy patch", frame.source, &diff_kit))
+    .diff_frame(move |card, frame| {
+        frame_view(card, "diff", words.copy_patch, frame.source, &diff_kit)
+    })
 }
 
 fn frame_view(card: El, lang: &str, action: &'static str, source: &str, k: &Kit) -> El {

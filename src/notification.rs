@@ -11,7 +11,7 @@ pub(super) fn banner(s: &State, height: f32, k: &Kit) -> Option<El> {
     }
     let (title, glyph, colors, role, live) = if s.session.error().is_some() {
         (
-            "Error",
+            s.labels.status.error,
             &glyphs::WARNING,
             &k.c.danger,
             "alert",
@@ -19,7 +19,7 @@ pub(super) fn banner(s: &State, height: f32, k: &Kit) -> Option<El> {
         )
     } else {
         (
-            "Notice",
+            s.labels.status.notice,
             &glyphs::INFO,
             &k.c.info,
             "status",
@@ -75,8 +75,8 @@ pub(super) fn banner(s: &State, height: f32, k: &Kit) -> Option<El> {
         .child(content)
         .child(
             close_button(k)
-                .label("Dismiss notification")
-                .help("Dismiss notification")
+                .label(s.labels.status.dismiss)
+                .help(s.labels.status.dismiss)
                 .on_press(|s: &mut State| s.session.dismiss_notice())
                 .build(k)
                 .key("dismiss-notification")

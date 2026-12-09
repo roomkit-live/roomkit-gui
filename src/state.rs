@@ -58,6 +58,7 @@ pub(crate) struct State {
     pub renaming: Option<crate::history::rename::Renaming>,
     pub title_edit: TextEdit,
     pub history_labels: crate::HistoryActionLabels,
+    pub labels: crate::InterfaceLabels,
     pub details: Option<bool>,
     pub rail: crate::navigation::Rail,
     pub visible_items: usize,
@@ -110,6 +111,7 @@ impl Default for State {
             renaming: None,
             title_edit: TextEdit::default(),
             history_labels: Default::default(),
+            labels: Default::default(),
             details: None,
             rail: Default::default(),
             visible_items: 64,
@@ -350,7 +352,7 @@ impl State {
         let request = match self.session.request(command) {
             Ok(request) => request,
             Err(error) => {
-                self.session.report_error(error.to_string());
+                self.report_session_error(&error);
                 return None;
             }
         };
@@ -390,8 +392,7 @@ impl State {
             return;
         }
         if self.edit.text.len() > roomkit_tui::protocol::limits::MAX_TEXT_BYTES {
-            self.session
-                .report_error("Message exceeds the 64 KiB limit.");
+            self.session.report_error(self.labels.composer.too_long);
             return;
         }
         let input = self.session.input_command();
@@ -407,8 +408,14 @@ impl State {
         }
         match input {
             Ok(command) => self.submit_command(command),
-            Err(error) => self.session.report_error(error.to_string()),
+            Err(error) => self.report_session_error(&error),
         }
+    }
+
+    /// Tell the person why the session refused, in the host's words.
+    pub fn report_session_error(&mut self, error: &roomkit_tui::SessionError) {
+        let text = (self.labels.composer.session_error)(error).unwrap_or_else(|| error.to_string());
+        self.session.report_error(text);
     }
 
     fn needs_decision(&self) -> bool {

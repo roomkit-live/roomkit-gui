@@ -7,6 +7,10 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 - The MCP server form groups environment variables and HTTP headers under their own headings, one field per variable.
 
+- A photo from a phone's camera now attaches. The picker accepts PNG and JPEG files up to 32 MiB and 64 megapixels, turns a JPEG as its Exif orientation says, and reduces any image over the protocol's 4 MiB and 16 megapixel limits until it fits.
+
+- Hosts can word the conversation workspace in their own language with `Workspace::with_interface_labels`: the composer, voice controls, notices, run status, conversation list, image errors and the session's refusals. Settings, commands, forms and tool panels keep their English text.
+
 - Conversation thumbnails follow each photo’s aspect ratio. Open one to inspect it in a modal and save the full stored PNG through the native file picker. Hosts can translate the viewer with `Workspace::with_image_preview_labels`.
 
 - Update Rune to `7dcd352`. On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key. Desktop hosts must align their Rune platform patches to the same revision.

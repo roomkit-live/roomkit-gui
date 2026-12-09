@@ -518,7 +518,7 @@ fn a_named_markdown_link_opens_and_copies_its_destination() {
     let clipboard = rune::clipboard::memory();
     let mut rt = Runtime::new(
         State::default(),
-        |s, _| crate::view::markdown(&format!("[Open sign-in page](<{URL}>)"), &s.kit),
+        |s, _| crate::view::markdown(s, &format!("[Open sign-in page](<{URL}>)"), &s.kit),
         (640., 240.),
         Env::new(true, 1.),
     );
@@ -1004,6 +1004,79 @@ fn history_groups_by_local_activity_and_searches_the_date_and_preview() {
         assert!(rt.find("history-active").is_none());
         assert!(rt.find("history-legacy").is_none());
     }
+}
+
+#[test]
+fn host_labels_word_the_conversation_list_voice_and_refusals() {
+    use jiff::{Zoned, civil::Date, tz::TimeZone};
+    use roomkit_tui::protocol::Choice;
+
+    let snap = {
+        let mut snap = Snapshot::new("active", "Current work", Actor::new("agent", "Agent"));
+        snap.commands.push(CommandSpec::new("resume", "Resume"));
+        snap.commands.push(CommandSpec::new("voice", "Voice"));
+        snap
+    };
+    let (mut s, _) = state(snap.clone());
+    s.labels = crate::InterfaceLabels {
+        voice: crate::VoiceLabels {
+            start: "Démarrer la voix",
+            ..Default::default()
+        },
+        history: crate::HistoryListLabels {
+            today: "Aujourd’hui",
+            months: [
+                "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
+                "nov.", "déc.",
+            ],
+            other_year: |day, month, year| format!("{day} {month} {year}"),
+            untitled: "Sans titre",
+            ..Default::default()
+        },
+        composer: crate::ComposerLabels {
+            session_error: |error| {
+                matches!(error, roomkit_tui::SessionError::EmptyMessage)
+                    .then(|| "Écrivez un message".to_owned())
+            },
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    s.page = super::Page::History;
+    let at = |day: Date| {
+        day.at(10, 15, 0, 0)
+            .to_zoned(TimeZone::system())
+            .unwrap()
+            .timestamp()
+            .as_millisecond()
+    };
+    let mut recent = Choice::new("active", "Current work");
+    recent.last_activity_ms = Some(at(Zoned::now().date()));
+    let mut old = Choice::new("old", "old");
+    old.last_activity_ms = Some(at(Date::new(2020, 3, 5).unwrap()));
+    let mut history = crate::history::History::new(Box::new(move |_| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(Ok(vec![old.clone(), recent.clone()])).unwrap();
+        rx
+    }));
+    history.poll(Some(&snap));
+    s.history = Some(history);
+    let mut rt = Runtime::new(s, crate::view::window, (720., 700.), Env::new(true, 1.));
+    rt.frame(0.);
+    let shown = |rt: &Runtime<State>, value: &str| {
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some(value) || e.label.as_deref() == Some(value))
+    };
+    for text in ["Aujourd’hui", "5 mars 2020", "Sans titre"] {
+        assert!(shown(&rt, text), "{text}");
+    }
+    rt.state.page = super::Page::Conversation;
+    rt.invalidate();
+    rt.frame(0.);
+    assert!(shown(&rt, "Démarrer la voix"));
+    rt.state.submit();
+    assert_eq!(rt.state.session.error(), Some("Écrivez un message"));
 }
 
 #[test]

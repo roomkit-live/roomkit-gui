@@ -85,15 +85,16 @@ pub(crate) fn start(s: &mut State) {
     };
     let (cancel, cancelled) = mpsc::channel();
     let (done, result) = mpsc::channel();
+    let words = s.labels.attachments;
     s.photo = Some(Review::Taking {
         _cancel: cancel,
         result,
     });
     std::thread::spawn(move || {
         let result = capture(&cancelled).and_then(|bytes| {
-            let upload = image_picker::read("Photo.png", bytes.as_slice())?;
+            let upload = image_picker::read("Photo.png", bytes.as_slice(), &words)?;
             let thumbnail = image::load_from_memory(&bytes)
-                .map_err(|_| "Cannot preview this photo.")?
+                .map_err(|_| words.preview_failed)?
                 .thumbnail(640, 480)
                 .into_rgba8();
             let preview =
@@ -114,8 +115,9 @@ pub(crate) fn poll(s: &mut State) -> bool {
         s.photo = None;
         return true;
     }
+    let words = s.labels.attachments;
     let result = match &mut s.photo {
-        Some(Review::Live(live)) => match live.poll() {
+        Some(Review::Live(live)) => match live.poll(words.camera_stopped) {
             Ok(changed) => return changed,
             Err(error) => {
                 s.session.report_error(error);
@@ -129,7 +131,7 @@ pub(crate) fn poll(s: &mut State) -> bool {
     let outcome = match result.try_recv() {
         Ok(outcome) => outcome,
         Err(mpsc::TryRecvError::Empty) => return false,
-        Err(mpsc::TryRecvError::Disconnected) => Err("Photo capture stopped.".into()),
+        Err(mpsc::TryRecvError::Disconnected) => Err(words.capture_stopped.into()),
     };
     s.photo = match outcome {
         Ok(photo) => Some(Review::Ready(photo)),

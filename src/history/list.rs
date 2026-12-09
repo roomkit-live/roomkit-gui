@@ -23,10 +23,11 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
     let Some(history) = &s.history else {
         return col();
     };
+    let words = &s.labels.history;
     let refresh = IconButton::new(&REFRESH)
         .variant(IconButtonVariant::GhostMuted)
-        .label("Refresh conversations")
-        .help("Refresh conversations")
+        .label(words.refresh)
+        .help(words.refresh)
         .disabled(history.pending.is_some() || s.navigation_locked())
         .on_press(|s: &mut State| {
             if let Some(history) = &mut s.history {
@@ -36,8 +37,8 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
         .build(k);
     let search = TextInput::new(&s.history_filter)
         .width(None)
-        .label("Search conversations")
-        .placeholder("Search conversations…")
+        .label(words.search)
+        .placeholder(words.search_placeholder)
         .leading_icon(k.glyph.search)
         .clear_button()
         .on_edit(|s: &mut State| &mut s.history_filter)
@@ -47,13 +48,13 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
     let rows = matching_rows(s, snap, history, page, k);
     if page {
         let close = crate::settings::close_button(k)
-            .label("Back to conversation")
-            .help("Back to conversation")
+            .label(words.back)
+            .help(words.back)
             .on_press_tx(close_history)
             .build(k);
         return crate::settings::page(
             crate::settings::Header {
-                title: "Conversations",
+                title: words.title,
                 subtitle: "",
                 glyph: &crate::navigation::HISTORY,
             },
@@ -69,7 +70,7 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
         .w_full()
         .center_y()
         .child(
-            text("Conversations")
+            text(words.title)
                 .color(*INK)
                 .font(FontRole::Emphasis.or(TextStyle::new(13.0, 600.0)))
                 .grow(1.0),
@@ -104,19 +105,23 @@ fn close_history(s: &mut State, tx: &mut rune::Tx) {
     }
 }
 
-fn day_label(day: Date, today: Date) -> String {
+fn day_label(day: Date, today: Date, words: &crate::HistoryListLabels) -> String {
+    let month = words.months[usize::try_from(day.month() - 1).unwrap_or_default()];
     if day == today {
-        "Today".into()
+        words.today.into()
     } else if Some(day) == today.yesterday().ok() {
-        "Yesterday".into()
+        words.yesterday.into()
     } else if day.year() == today.year() {
-        day.strftime("%a, %b %-d").to_string()
+        let weekday = day.weekday().to_monday_zero_offset();
+        let weekday = words.weekdays[usize::try_from(weekday).unwrap_or_default()];
+        (words.this_year)(weekday, day.day(), month)
     } else {
-        day.strftime("%b %-d, %Y").to_string()
+        (words.other_year)(day.day(), month, day.year())
     }
 }
 
 fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &Kit) -> El {
+    let words = &s.labels.history;
     let query = s.history_filter.text.trim().to_lowercase();
     let matches = |v: &str| query.is_empty() || v.to_lowercase().contains(&query);
     let current = snap.conversation.as_str();
@@ -159,7 +164,7 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
         let date = activity.map(|stamp| stamp.to_zoned(zone.clone()));
         let active = choice.value == current;
         let day = date.as_ref().map(|d| d.date());
-        let heading = day.map_or_else(|| "Date unavailable".into(), |d| day_label(d, today));
+        let heading = day.map_or_else(|| words.undated.into(), |d| day_label(d, today, words));
         let timestamp = date
             .as_ref()
             .map(|d| d.strftime("%Y-%m-%d %H:%M %:z").to_string());
@@ -195,7 +200,7 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
         }
         previous_day = day;
         let label = if choice.label.is_empty() || choice.label == choice.value {
-            "Untitled conversation"
+            words.untitled
         } else {
             &choice.label
         };
@@ -219,16 +224,12 @@ fn matching_rows(s: &State, snap: &Snapshot, history: &History, page: bool, k: &
     if let Some(reason) = &history.error {
         rows = rows.child(caption(reason));
     } else if history.pending.is_some() && history.entries.is_empty() {
-        rows = rows.child(caption("Loading conversations…"));
+        rows = rows.child(caption(words.loading));
     } else if count == 0 {
         rows = rows.child(if query.is_empty() {
-            empty_state(
-                &crate::navigation::HISTORY,
-                "No conversations yet",
-                "Start a conversation and send a message. You can return to it here.",
-            )
+            empty_state(&crate::navigation::HISTORY, words.empty, words.empty_help)
         } else {
-            no_matches("No matching conversations", k)
+            empty_state(k.glyph.search, words.no_matches, words.no_matches_help)
         });
     }
     rows
@@ -288,7 +289,7 @@ fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
     line = line.child(name.a11y_hidden());
     if current && page {
         line = line.child(
-            text("Current")
+            text(s.labels.history.current)
                 .font(k.ty.text_xsmall)
                 .color(*LIGHT)
                 .a11y_hidden(),
@@ -304,7 +305,7 @@ fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
     }
     let mut detail = Vec::new();
     if current {
-        detail.push("Current conversation");
+        detail.push(s.labels.history.current_conversation);
     }
     if let Some(timestamp) = timestamp.as_deref() {
         detail.push(timestamp);

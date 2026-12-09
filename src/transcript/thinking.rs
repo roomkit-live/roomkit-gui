@@ -13,11 +13,12 @@ pub(super) fn block(s: &State, snap: &Snapshot, t: &Thinking, k: &Kit) -> El {
         ThoughtState::Ended(duration) => (false, duration),
         _ => (false, None),
     };
+    let words = &s.labels.status;
     let label = match (open, duration) {
-        (true, Some(d)) => format!("Thinking · {:.1}s", d.as_secs_f64()),
-        (false, Some(d)) => format!("Thought for {:.1}s", d.as_secs_f64()),
-        (true, None) => "Thinking…".into(),
-        (false, None) => "Reasoning".into(),
+        (true, Some(d)) => (words.thinking_for)(d.as_secs_f64()),
+        (false, Some(d)) => (words.thought_for)(d.as_secs_f64()),
+        (true, None) => words.thinking.into(),
+        (false, None) => words.reasoning.into(),
     };
     let (room, actor, run, id) = (
         snap.conversation.clone(),

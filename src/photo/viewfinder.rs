@@ -32,11 +32,12 @@ impl Live {
         }
     }
 
-    pub(super) fn poll(&mut self) -> Result<bool, String> {
+    /// Whether the preview changed; `stopped` tells why it ended otherwise.
+    pub(super) fn poll(&mut self, stopped: &str) -> Result<bool, String> {
         match self.stopped.try_recv() {
             Err(mpsc::TryRecvError::Empty) => {}
             Ok(Err(error)) => return Err(error),
-            _ => return Err("Camera preview stopped.".into()),
+            _ => return Err(stopped.into()),
         }
         let ready = self.preview.size().0 > 0;
         Ok(std::mem::replace(&mut self.ready, ready) != ready)
@@ -52,6 +53,7 @@ fn shutter(s: &mut State) {
     };
     let preview = Pixels::from_rgba(width, height, bytes);
     let (done, result) = mpsc::channel();
+    let words = s.labels.attachments;
     // Replacing Live drops its cancellation sender and releases the camera.
     s.photo = Some(Review::Preparing {
         preview: preview.clone(),
@@ -64,9 +66,9 @@ fn shutter(s: &mut State) {
                 .with_rgba(|w, h, rgba| {
                     PngEncoder::new(&mut png).write_image(rgba, w, h, ExtendedColorType::Rgba8)
                 })
-                .ok_or("Missing camera frame.")?
-                .map_err(|_| "Cannot prepare the photo.")?;
-            let upload = crate::image_picker::read("Photo.png", png.as_slice())?;
+                .ok_or(words.photo_failed)?
+                .map_err(|_| words.photo_failed)?;
+            let upload = crate::image_picker::read("Photo.png", png.as_slice(), &words)?;
             Ok(Photo { upload, preview })
         };
         let _ = done.send(make_photo());
