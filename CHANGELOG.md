@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Update Rune to `7dcd352`. On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key. Desktop hosts must align their Rune platform patches to the same revision.
+
 - Hosts can select their desktop icon and add a native image file picker to the message composer. JPEGs are converted to the protocol’s bounded PNG format.
 
 - Hosts can supply native welcome, sidebar and message composer views, select a light theme and choose which built-in navigation controls to show.
