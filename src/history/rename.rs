@@ -116,6 +116,8 @@ pub(crate) fn poll(s: &mut State) -> bool {
                 if let Some(entry) = history.entries.iter_mut().find(|e| e.value == id) {
                     entry.label = title;
                 }
+                // A catalogue read started before this save can still carry the previous title.
+                history.pending = None;
                 history.refresh();
             }
             s.title_edit = TextEdit::default();
