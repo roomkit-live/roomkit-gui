@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Long labels in a panel's details, such as environment variable names, no longer run into their values. Their column widens, or the section stacks each label above its value.
+
 - The MCP server form groups environment variables and HTTP headers under their own headings, one field per variable.
 
 - A photo from a phone's camera now attaches. The picker accepts PNG and JPEG files up to 32 MiB and 64 megapixels, turns a JPEG as its Exif orientation says, and reduces any image over the protocol's 4 MiB and 16 megapixel limits until it fits.

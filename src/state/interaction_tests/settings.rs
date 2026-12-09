@@ -484,3 +484,92 @@ fn process_output_refreshes_in_place_and_uses_the_current_host_actions() {
         );
     }
 }
+
+thread_local! {
+    static MEASURED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Each text of `MEASURED` on one line, as wide as it needs.
+fn natural_lines(s: &State, _: &mut rune::Cx<State>) -> rune::El {
+    let lines = MEASURED.with(|m| m.borrow().clone());
+    rune::col().children(
+        lines
+            .iter()
+            .map(|line| rune::row().child(rune::text(line).font(s.kit.caption()).nowrap())),
+    )
+}
+
+/// How wide a description list label is on one line.
+fn natural_width(label: &str) -> f32 {
+    MEASURED.with(|m| *m.borrow_mut() = vec![label.to_owned()]);
+    let (s, _host) = state(Snapshot::new("room", "Test", Actor::new("agent", "Agent")));
+    let mut rt = Runtime::new(s, natural_lines, (2000., 200.), Env::new(true, 1.));
+    rt.frame(0.);
+    let line = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.text.as_deref() == Some(label));
+    line.unwrap().rect[2]
+}
+
+/// A label's words break only at spaces: one wider than its column ran into
+/// the value beside it.
+#[test]
+fn detail_labels_stay_inside_their_column() {
+    use roomkit_tui::protocol::PanelDetail;
+    let long = "A_VARIABLE_NAME_LONGER_THAN_ANY_COLUMN_HOLDS";
+    let sections = [
+        ("Server", vec!["Program", "Status"]),
+        (
+            "Variables",
+            vec!["SPOTIFY_CLIENT_SECRET", "GITHUB_PERSONAL_ACCESS_TOKEN"],
+        ),
+        ("Others", vec![long, "Program"]),
+    ]
+    .map(|(title, labels)| {
+        let details = labels
+            .iter()
+            .map(|l| PanelDetail::new(*l, "Saved privately"))
+            .collect();
+        PanelSection::from_details(title, details)
+    });
+    let mut snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
+    snap.commands.push(CommandSpec::new("mcp", "Servers"));
+    let (mut s, _host) = state(snap);
+    let panel = PanelSpec::new("server", "mcp", "Server", "").with_sections(sections.to_vec());
+    s.apply(Event::Panel {
+        conversation: "room".into(),
+        panel,
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (1180., 800.), Env::new(true, 1.));
+    rt.frame(0.);
+    let labels: Vec<_> = rt
+        .elements()
+        .into_iter()
+        .filter(|e| e.text.as_deref().is_some_and(|t| t != "Saved privately"))
+        .filter_map(|e| Some((e.text?, e.rect)))
+        .collect();
+    let column = |label: &str| -> Vec<f32> {
+        let shown = labels.iter().filter(|(t, _)| t == label);
+        shown.map(|(_, r)| r[2]).collect()
+    };
+    for label in [
+        "SPOTIFY_CLIENT_SECRET",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        long,
+    ] {
+        let width = column(label)[0];
+        assert!(natural_width(label) <= width, "{label}: {width}");
+    }
+    // Short labels keep Rune's column; long ones widen theirs beside the
+    // values, up to a point past which each label stands above its value.
+    let [aligned, stacked] = column("Program")[..] else {
+        panic!("Expected one label per section")
+    };
+    let widened = column("SPOTIFY_CLIENT_SECRET")[0];
+    assert!(
+        aligned == 112. && widened < stacked / 2.,
+        "{aligned} {widened}"
+    );
+    assert_eq!(column(long)[0], stacked);
+}
