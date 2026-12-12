@@ -9,13 +9,19 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 - The MCP server form groups environment variables and HTTP headers under their own headings, one field per variable.
 
+- Hosts can use `Workspace::with_file_explorer` to share one left sidebar between **Menu** and **Files**. Switch with Cmd/Ctrl+Shift+E while the conversation and reorderable preview tabs stay open. The expanded sidebar shows the full RoomKit logo above the switch in both themes. Icon mode keeps the folder button below the RoomKit mark. Drag the divider to resize the conversation and preview. Custom navigation gets the same switch and can add shortcuts with `SidebarView::files_button`.
+
+- File previews wrap long lines of text and code in a centered reading area up to 800 points wide. Each tab remembers its vertical scroll position.
+
+- `Workspace::with_file_actions` adds creation, renaming and confirmed permanent deletion of individual files from the tree. The standalone example enables these actions. Try `cargo run --locked --example files -- .` in a scratch checkout.
+
 - A photo from a phone's camera now attaches. The picker accepts PNG and JPEG files up to 32 MiB and 64 megapixels, turns a JPEG as its Exif orientation says, and reduces any image over the protocol's 4 MiB and 16 megapixel limits until it fits.
 
 - Hosts can word the conversation workspace in their own language with `Workspace::with_interface_labels`: the composer, voice controls, notices, run status, conversation list, image errors and the session's refusals. Settings, commands, forms and tool panels keep their English text.
 
 - Conversation thumbnails follow each photo’s aspect ratio. Open one to inspect it in a modal and save the full stored PNG through the native file picker. Hosts can translate the viewer with `Workspace::with_image_preview_labels`.
 
-- Update Rune to `7dcd352`. On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key. Desktop hosts must align their Rune platform patches to the same revision.
+- Update Rune to `ea50a8f`. Desktop hosts must align their Rune dependencies and five platform patches, remove the four AccessKit overrides and migrate `on_press_tx` handlers. See the [upgrade notes](docs/rune.md). On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key.
 
 - Hosts can select their desktop icon and add a native image file picker to the message composer. JPEGs are converted to the protocol’s bounded PNG format.
 

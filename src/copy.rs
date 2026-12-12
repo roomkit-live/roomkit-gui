@@ -10,7 +10,7 @@ pub(crate) fn button(label: &str, source: String, k: &Kit) -> El {
         .control_size(ControlSize::Small)
         .label(label)
         .help(label)
-        .on_press_tx(move |_: &mut State, tx| {
+        .on_press(move |_: &mut State, tx: &mut rune::Tx| {
             tx.copy_then(&source, |s: &mut State, result, tx| match result {
                 Ok(()) => {
                     s.copied_until = Some(Instant::now() + Duration::from_secs(2));

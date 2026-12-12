@@ -27,7 +27,7 @@ pub(crate) fn button(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         .label(labels.map_or(s.labels.attachments.attach, |l| l.menu))
         .help(labels.map_or(s.labels.attachments.attach_help, |l| l.menu))
         .disabled(!available(s, &room))
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if !available(s, &room) {
                 return;
             }
@@ -186,7 +186,7 @@ pub(super) fn read(
 }
 
 /// The image `bytes` hold, turned as the camera's orientation tag says.
-fn upright(bytes: &[u8], format: ImageFormat) -> Option<DynamicImage> {
+pub(crate) fn upright(bytes: &[u8], format: ImageFormat) -> Option<DynamicImage> {
     let mut decoder = ImageReader::with_format(Cursor::new(bytes), format)
         .into_decoder()
         .ok()?;

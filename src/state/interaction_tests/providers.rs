@@ -14,9 +14,10 @@ fn provider_directory() -> (State, Host) {
         snap.commands.push(CommandSpec::new(command, command));
     }
     let (mut s, host) = state(snap);
-    s.brand = Some(crate::theme::Brand::load(&rune::ImageCache::new(
-        std::sync::Arc::new(|| {}),
-    )));
+    s.brand = Some(crate::theme::Brand::load(
+        &rune::ImageCache::new(std::sync::Arc::new(|| {})),
+        false,
+    ));
     s.choice_roles = Some(|_, value, _| match value {
         "add" => ChoiceRole::Create,
         "add-local:uzu" | "add-local:llamacpp" => ChoiceRole::LocalRuntime,
@@ -108,7 +109,8 @@ fn provider_directory() -> (State, Host) {
 
 #[test]
 fn bundled_provider_marks_decode_for_actions_and_saved_connections() {
-    let brand = crate::theme::Brand::load(&rune::ImageCache::new(std::sync::Arc::new(|| {})));
+    let brand =
+        crate::theme::Brand::load(&rune::ImageCache::new(std::sync::Arc::new(|| {})), false);
     for id in [
         "openai",
         "chatgpt",

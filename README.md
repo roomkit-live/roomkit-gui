@@ -33,12 +33,63 @@ and typed drafts share the composer. Played replies carry a waveform in the conv
 | Contact a session or executor | Type `@` at the start of a draft, filter by name and click a recipient or press Enter or Tab. The host opens the message or task form, or switches to the selected running task. |
 | Edit a message | Type `/` to complete commands and arguments. Up and Down recall earlier inputs at the edges of a draft. Images show their dimensions and typing a shell prefix shows its action before submission. |
 | Browse history | Search the sidebar by title, session ID or preview. Switching conversations preserves the filter, list order and text drafts. In a narrow window, open **Conversations** from the navigation rail. |
+| Browse project files | Select **Files** at the top of the left sidebar. Click a file, or select it with the arrow keys and press Enter. Drag the tabs on the right to reorder them. |
 | Change the sidebar layout | Open **Settings → Sidebar layout** at the bottom left. **Fit to window** follows the window width. **Icons only** keeps a compact rail. **Expand on hover** shows the full navigation over the conversation while the pointer is inside. RoomKit remembers your choice across launches. |
 | Remove a conversation | Hosts can enable permanent deletion with a confirmation. Cancelling drops the deletion ticket. When deleting the displayed conversation, the GUI opens a fresh draft before confirming deletion with the host. |
 | Choose an agent or model | The composer offers the host's mode, agent, model, effort and command controls. **Commands** fills the composer so you can edit before sending. The mode menu describes the available modes and sends your choice to the host. |
 | Manage profiles | Agent and provider catalogues adapt to the window width. Search existing profiles, add one, or switch catalogues through the **Settings** menu. Forms keep unsaved edits until you save or close them. |
 | Inspect a session | **Details** shows model settings, measured context usage and actions supplied by the host. It opens beside a started conversation in a wide window and can be opened full-width in a narrow one. |
 | Answer a permission request | The prompt shows the requester and proposed arguments. **Open conversation** lets you inspect a delegated request at its source. **Allow** and **Deny** apply to the displayed request. |
+
+## Project files
+
+Try the [standalone example](examples/files.rs) without an agent or credentials.
+**The example changes real files.** Replace `.` with a scratch directory to try
+creation, renaming and deletion safely.
+
+```sh
+cargo run --locked --example files -- .
+```
+
+![RoomKit with a project tree on the left, a conversation in the center and three file tabs on the right](assets/file-explorer.png)
+
+Use the [switch below the RoomKit logo](assets/sidebar-detail.png) to choose
+[**Menu**](assets/sidebar-menu.png) for workspace navigation or
+[**Files**](assets/file-explorer-light.png) for the project tree. Cmd+Shift+E on macOS and Ctrl+Shift+E on Linux and Windows switch
+between them. The open tabs, draft, expanded folders and reading positions
+survive the switch.
+
+Choose a file to open the right pane. Drag the divider to resize it or
+double-click to reset the split. Close a tab with its × or Cmd/Ctrl+W.
+Closing the last tab gives the space back to the conversation. In [icon mode](assets/sidebar-icons.png),
+the folder button below the RoomKit logo opens the tree. Smaller windows show fewer
+panes at a time and keep a way back to the conversation.
+
+Text and code wrap to the available width, even for long URLs. The reading
+area stays centered and grows to at most 800 points. Wrapping preserves
+the original line numbers and leaves the file unchanged.
+
+- **+** creates an empty file in the project root. Right-click a folder or
+  click **…** beside it to create a file inside it.
+- A file’s **…** menu and right-click menu offer **New file…** in the same
+  folder, **Rename…** and **Delete…**. Renaming keeps the tab in place.
+  Deletion requires confirmation and permanently removes the file from disk.
+  File contents remain read-only in the preview.
+- Use **Refresh file tree** and **Reload file** after external changes.
+  There is no file watcher.
+
+Hosts enable browsing with `Workspace::with_file_explorer(project_root)`.
+Chain `.with_file_actions()` to allow changes on disk. The sidebar switch
+also appears above custom navigation. The window opens
+the supplied directory once at startup and returns an I/O error if it cannot
+be opened. Choose a root the user may access in **every** conversation in
+the window. Hidden files are visible. Opening a tab leaves the file local.
+
+The tree loads folders on demand, up to 10,000 entries per folder. It skips
+symbolic links, special files and names that cannot be represented as UTF-8.
+Previews support UTF-8 text up to 512 KiB and PNG or JPEG up to 8 MiB,
+16 megapixels and 8,192 pixels per side. Images are displayed upright and
+reduced to at most 1,600 pixels per side.
 
 ## Use it in a Rust application
 
@@ -54,6 +105,10 @@ roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "a9b0
 Copy the `[patch.crates-io]` section from the GUI manifest at the chosen
 revision into your application's **workspace root**. Cargo reads those
 overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/bd967c7b0e94f17e0d1441a5160c14a311c66268/Cargo.toml)
+
+The sample pins above predate Files. For this checkout use the dependency
+versions and five platform patches in [Cargo.toml](Cargo.toml). See the
+[Rune upgrade notes](docs/rune.md) for host changes.
 
 Create a bounded connection with `roomkit_tui::connection`. Service its
 `Host` endpoint on your application's thread or runtime, publish an initial

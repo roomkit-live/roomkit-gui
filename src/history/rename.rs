@@ -36,7 +36,7 @@ pub(super) fn trigger(s: &State, id: &str, title: &str, k: &Kit) -> El {
         .label(format!("{} {title}", s.history_labels.rename))
         .help(s.history_labels.rename)
         .disabled(s.navigation_locked() || s.renaming.as_ref().is_some_and(|r| r.pending.is_some()))
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if s.navigation_locked() || !s.history.as_ref().is_some_and(|h| h.contains(&id)) {
                 return;
             }

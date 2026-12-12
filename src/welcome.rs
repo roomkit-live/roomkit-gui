@@ -128,7 +128,7 @@ fn prompt(s: &State, snap: &Snapshot, width: f32) -> El {
             Button::new("Commands")
                 .variant(ButtonVariant::GhostMuted)
                 .icon(&crate::navigation::COMMAND)
-                .on_press_tx(crate::navigation::toggle_commands)
+                .on_press(crate::navigation::toggle_commands)
                 .build(k),
         );
     }

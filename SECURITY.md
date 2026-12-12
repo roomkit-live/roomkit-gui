@@ -21,7 +21,10 @@ access, settling permission requests and deleting persistent data.
 
 ## Dependency advisories
 
-The pinned Rune stack uses `ttf-parser` for Wayland title rendering. Native
+The pinned Rune stack uses `ttf-parser` for Wayland title rendering. The
+same `ab_glyph` dependency pulls in the yanked `owned_ttf_parser` 0.25.1.
+RoomKit TUI uses `syntect`, which depends on the unmaintained
+[`bincode` 1.3.3](https://rustsec.org/advisories/RUSTSEC-2025-0141.html). Native
 D-Bus and accessibility integrations use `zbus_names`, `zvariant` and
 `zvariant_derive` from the zbus 5 stack. These versions carry RustSec
 maintenance advisories. Revisit them when updating Rune.

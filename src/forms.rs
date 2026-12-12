@@ -313,7 +313,7 @@ fn field_view(
 
 fn folder_picker(generation: u64, index: usize, k: &Kit) -> El {
     Button::new("Browse…")
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if !visible(s, generation) {
                 return;
             }

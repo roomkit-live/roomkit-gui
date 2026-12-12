@@ -98,7 +98,7 @@ fn reply_toolbar(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
                 .label("Conversation settings")
                 .help("Mode, agent, model and reasoning effort")
                 .variant(IconButtonVariant::GhostMuted)
-                .on_press_tx(move |s: &mut State, tx| {
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                     if !s.navigation_locked()
                         && s.session.snapshot().is_some_and(|v| v.conversation == room)
                     {
@@ -149,7 +149,7 @@ pub(crate) fn settings_sheet(s: &State, snap: &Snapshot, k: &Kit) -> El {
     crate::settings::page(
         crate::settings::Header::from_title("Conversation settings", &SETTINGS),
         crate::settings::close_button(k)
-            .on_press_tx(close)
+            .on_press(close)
             .build(k)
             .key("close-reply-settings"),
         None,
@@ -474,7 +474,7 @@ pub(crate) fn mode_menu(s: &State, snap: &Snapshot, mode: &ModeState, k: &Kit) -
         options,
         rune_kit::Button::new("Close")
             .variant(rune_kit::ButtonVariant::Outline)
-            .on_press_tx(close)
+            .on_press(close)
             .build(k),
     )
     .on_escape(close)

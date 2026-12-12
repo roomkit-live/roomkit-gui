@@ -90,6 +90,7 @@ pub fn kit() -> Kit {
         fill: *INDIGO,
         border: *LIGHT,
         mark: Color::WHITE,
+        ..rune_kit::CheckboxColors::kit(&k)
     });
     k.c.text_muted = *MUTED;
     k.c.border_base = *LINE;
@@ -103,7 +104,7 @@ pub struct Brand {
 }
 
 impl Brand {
-    pub fn load(cache: &ImageCache) -> Self {
+    pub fn load(cache: &ImageCache, light: bool) -> Self {
         let marks: &[(&str, &[u8])] = &[
             ("openai", include_bytes!("../assets/providers/openai.svg")),
             ("google", include_bytes!("../assets/providers/google.png")),
@@ -130,16 +131,19 @@ impl Brand {
             ),
             ("uzu", include_bytes!("../assets/providers/mirai.png")),
         ];
+        // The bundled SVG uses light lettering. Keep the purple mark in either theme.
+        let logo = include_str!("../assets/roomkit-logo-for-dark.svg");
+        let logo = if light {
+            cache.svg(logo.replace("#f1f5f9", "#14151d").into_bytes(), 340., 3.)
+        } else {
+            cache.svg(logo.as_bytes(), 340., 3.)
+        };
         Self {
             providers: marks
                 .iter()
                 .map(|&(id, bytes)| (id, cache.load_scaled(bytes, 24., 3.)))
                 .collect(),
-            logo: cache.svg(
-                &include_bytes!("../assets/roomkit-logo-for-dark.svg")[..],
-                340.0,
-                3.0,
-            ),
+            logo,
             mark: cache.svg(&include_bytes!("../assets/roomkit-mark.svg")[..], 58.0, 3.0),
         }
     }
@@ -167,7 +171,7 @@ pub(crate) fn caption_font() -> TextStyle {
 }
 
 pub fn caption(value: impl Into<String>) -> El {
-    text(value).color(*MUTED).font(caption_font()).wrap()
+    text(value.into()).color(*MUTED).font(caption_font()).wrap()
 }
 
 /// A non-interactive collection placeholder. Keep the explanation readable in narrow sidebars too.
@@ -281,7 +285,7 @@ fn styled_row(
     .label(label)
     .description(detail)
     .focusable(true)
-    .on_press_tx(action)
+    .on_press(action)
     .child(copy.a11y_hidden())
     .child(
         icon(glyph, 16.0)

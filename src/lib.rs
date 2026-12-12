@@ -4,6 +4,7 @@ mod cards;
 mod composer;
 mod copy;
 mod dialogs;
+mod files;
 mod forms;
 mod history;
 mod image_picker;
@@ -98,6 +99,8 @@ pub struct Workspace {
     history_labels: HistoryActionLabels,
     labels: InterfaceLabels,
     presentation: presentation::Presentation,
+    file_root: Option<std::path::PathBuf>,
+    file_actions: bool,
     folder_field: Option<(&'static str, &'static str)>,
     removal_note: Option<&'static str>,
     choices: Option<ChoiceStyler>,
@@ -110,6 +113,27 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Share the left sidebar between navigation and a local project tree.
+    /// By default the tree only opens previews beside the conversation.
+    /// Only supply a directory the user may browse, including hidden files. The root is
+    /// opened once at startup. Listing and reading happen off the UI thread.
+    /// File contents stay local and are never attached to a conversation.
+    #[must_use]
+    pub fn with_file_explorer(mut self, root: impl Into<std::path::PathBuf>) -> Self {
+        self.file_root = Some(root.into());
+        self
+    }
+
+    /// Allow the user to create empty files, rename files in place and permanently
+    /// delete individual files after confirmation in the configured explorer.
+    /// Only enable this for a project the user is authorized to modify.
+    /// This has no effect without [`Self::with_file_explorer`].
+    #[must_use]
+    pub fn with_file_actions(mut self) -> Self {
+        self.file_actions = true;
+        self
+    }
+
     /// Localize the shared attachment viewer and its native Save As dialog.
     pub fn with_image_preview_labels(mut self, labels: ImagePreviewLabels) -> Self {
         self.presentation.image_labels = labels;
@@ -326,6 +350,10 @@ impl Workspace {
         let app_icon = include_bytes!("../assets/roomkit-dock.svg").as_slice();
         #[cfg(not(target_os = "macos"))]
         let app_icon = include_bytes!("../assets/roomkit-mark-512.png").as_slice();
+        let files = self
+            .file_root
+            .map(|root| files::Explorer::new(root, self.file_actions))
+            .transpose()?;
         rune::set_app_icon(self.app_icon.unwrap_or(app_icon)).map_err(io::Error::other)?;
         run_window(
             title,
@@ -334,6 +362,7 @@ impl Workspace {
             tools,
             self.presentation.light,
             move |s| {
+                s.files = files;
                 s.history = self.history.map(history::History::new);
                 if let Some(history) = &mut s.history {
                     history.unavailable = self.labels.history.unavailable;

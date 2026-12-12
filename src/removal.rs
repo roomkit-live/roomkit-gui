@@ -48,7 +48,7 @@ pub(crate) fn trigger(s: &State, origin: &ConversationId, id: &str, label: &str,
         .label(format!("{} {label}", s.history_labels.delete))
         .help(s.history_labels.delete)
         .disabled(!s.can_switch())
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if !s.can_switch()
                 || s.session
                     .snapshot()

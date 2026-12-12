@@ -1,4 +1,5 @@
 mod agents;
+mod files;
 mod library;
 mod photo;
 mod providers;
@@ -737,9 +738,10 @@ fn typed_messages_keep_the_same_size_as_spoken_messages_and_agent_replies() {
 fn native_window_buttons_fit_inside_the_rail_above_the_logo() {
     let snap = Snapshot::new("room", "Test", Actor::new("agent", "Agent"));
     let (mut s, _host) = state(snap);
-    s.brand = Some(crate::theme::Brand::load(&rune::ImageCache::new(
-        std::sync::Arc::new(|| {}),
-    )));
+    s.brand = Some(crate::theme::Brand::load(
+        &rune::ImageCache::new(std::sync::Arc::new(|| {})),
+        false,
+    ));
     let mut rt = Runtime::new(s, crate::view::window, (1024., 740.), Env::new(true, 2.));
     for width in [1024., 650.] {
         rt.set_viewport((width, 740.), 2.);

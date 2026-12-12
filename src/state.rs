@@ -48,6 +48,7 @@ pub(crate) struct State {
     pub dialogs: Dialogs,
     pub closing: bool,
     pub page: Page,
+    pub files: Option<crate::files::Explorer>,
     pub command_filter: TextEdit,
     pub history: Option<crate::history::History>,
     pub removal: Option<crate::removal::Removal>,
@@ -63,6 +64,7 @@ pub(crate) struct State {
     pub rail: crate::navigation::Rail,
     pub visible_items: usize,
     pub timeline_at_bottom: bool,
+    pub timeline_offset: std::rc::Rc<Cell<f32>>,
     submitted: Option<(RequestId, String)>,
     permission: Option<PermissionId>,
     // Set only when the view has actually built the matching card.
@@ -101,6 +103,7 @@ impl Default for State {
             dialogs: Dialogs::new(),
             closing: false,
             page: Page::Conversation,
+            files: None,
             command_filter: TextEdit::default(),
             history: None,
             removal: None,
@@ -116,6 +119,7 @@ impl Default for State {
             rail: Default::default(),
             visible_items: 64,
             timeline_at_bottom: true,
+            timeline_offset: Default::default(),
             submitted: None,
             permission: None,
             shown: Cell::new(None),
@@ -141,7 +145,7 @@ impl State {
     }
 
     pub(crate) fn load_images(&mut self, cache: std::sync::Arc<rune::ImageCache>) {
-        self.brand = Some(crate::theme::Brand::load(&cache));
+        self.brand = Some(crate::theme::Brand::load(&cache, self.presentation.light));
         self.previews = self
             .client
             .as_ref()
@@ -178,6 +182,7 @@ impl State {
                 .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"));
             changed |= history.poll(room);
         }
+        changed |= self.files.as_mut().is_some_and(|files| files.poll(tx));
         changed |= self.previews.as_ref().is_some_and(|p| p.changed());
         changed |= crate::image_picker::poll(self);
         changed |= crate::photo::poll(self);
@@ -196,10 +201,9 @@ impl State {
             && (room_before.as_ref() != Some(&snap.conversation) || had_modal)
             && !self.modal()
         {
-            let field = if self.page == Page::History {
-                "history-search"
-            } else {
-                "composer"
+            let field = match self.page {
+                Page::History => "history-search",
+                _ => "composer",
             };
             tx.focus_when_shown(field, false);
         }
@@ -329,6 +333,7 @@ impl State {
         self.library_after_save = None;
         self.visible_items = 64;
         self.timeline_at_bottom = true;
+        self.timeline_offset = Default::default();
         self.permission = None;
     }
 

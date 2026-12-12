@@ -9,7 +9,7 @@ use crate::{
 pub(crate) use layout::Rail;
 use roomkit_tui::protocol::{ConversationId, Snapshot};
 use rune::{El, Icon, TextEdit, TextStyle, Tx, col, el, icon, row, text};
-use rune_kit::Kit;
+use rune_kit::{Kit, SegmentedControl};
 
 const fn glyph(name: &'static str, body: &'static str) -> Icon {
     Icon {
@@ -122,7 +122,7 @@ fn item(
         .label(label)
         .help(label)
         .focusable(true)
-        .on_press_tx(action)
+        .on_press(action)
 }
 
 pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
@@ -211,6 +211,9 @@ pub(crate) fn show_conversation(s: &mut State, tx: &mut Tx) {
         s.leave_dialog();
         s.page = Page::Conversation;
         s.details = Some(false);
+        if let Some(files) = &mut s.files {
+            files.show_conversation();
+        }
         tx.focus_when_shown("composer", false);
     }
 }
@@ -225,6 +228,54 @@ fn toggle_details(s: &mut State, showing: bool) {
     s.details = Some(!visible);
 }
 
+fn brand_row(brand: &Brand, compact: bool) -> El {
+    let header = row().key("brand").w_full().h(40.);
+    if compact {
+        header.center().child(brand.image(true, 32.))
+    } else {
+        header.center_y().px(12.).child(brand.image(false, 124.))
+    }
+}
+
+/// Both left sidebar views put the selector above the scrolling content.
+pub(crate) fn sidebar_switch(s: &State, tree: bool, compact: bool, inset: f32) -> El {
+    let top = if inset > 0. { 38. } else { 12. };
+    let mut header = col().key("sidebar-switch").w_full().pt(top);
+    if let Some(brand) = &s.brand {
+        header = header.child(brand_row(brand, compact));
+    }
+    if compact {
+        return header.gap(5.).child(
+            item(
+                "Files",
+                &rune_kit::glyphs::FOLDER_OPEN,
+                true,
+                false,
+                &s.kit,
+                |s, tx| crate::files::toggle(s, tx, true),
+            )
+            .disabled(s.navigation_locked()),
+        );
+    }
+    let choice = SegmentedControl::new(&["Menu", "Files"], Some(usize::from(tree)))
+        .label("Sidebar")
+        .icon(0, &rune_kit::shell::SIDEBAR)
+        .icon(1, &rune_kit::glyphs::FOLDER_OPEN)
+        .width(None)
+        .on_pick(move |s: &mut State, index, tx| {
+            let show = index == 1;
+            if tree != show {
+                crate::files::toggle(s, tx, show);
+            }
+        })
+        .build(&s.kit)
+        .disabled(s.navigation_locked());
+    header
+        .pb(6.)
+        .gap(10.)
+        .child(choice.key("sidebar-choice").w_full())
+}
+
 pub fn rail(
     s: &State,
     snap: &Snapshot,
@@ -234,7 +285,7 @@ pub fn rail(
     layer: &mut Vec<El>,
 ) -> El {
     let k = &s.kit;
-    let compact = s.rail.compact(width);
+    let compact = s.rail.compact(width, s.files.is_some());
     let locked = s.navigation_locked();
     let history = crate::history::offered(s, snap);
     let hover = s.rail.overlay();
@@ -251,7 +302,11 @@ pub fn rail(
         .min_w(width_of_rail)
         .h_full()
         .px(if compact { 8.0 } else { 12.0 })
-        .pt(22.0 + logo_offset)
+        .pt(if s.files.is_some() {
+            0.
+        } else {
+            22.0 + logo_offset
+        })
         .pb(8.0)
         .gap(5.0)
         .fill(*RAIL)
@@ -265,16 +320,12 @@ pub fn rail(
         .scroll(rune::ScrollSpec {
             stick_bottom: false,
         });
-    if let Some(brand) = &s.brand {
-        let header = row().key("brand").w_full().h(40.0);
-        let header = if compact {
-            header.center()
-        } else {
-            header.center_y().px(12.0)
-        };
-        bar = bar.child(header.child(brand.image(compact, if compact { 32.0 } else { 124.0 })));
+    if s.files.is_none() {
+        if let Some(brand) = &s.brand {
+            bar = bar.child(brand_row(brand, compact));
+        }
+        bar = bar.child(el().key("brand-space").h(20.0 - logo_offset));
     }
-    bar = bar.child(el().key("brand-space").h(20.0 - logo_offset));
     if !compact && !hover {
         bar = bar.child(
             caption("Workspace")
@@ -374,13 +425,17 @@ pub fn rail(
                 .focusable(false)
                 .pin(Some(0.), Some(0.), Some(0.), Some(0.))
                 .preserve_focus_on_press(true)
-                .on_press_tx_any(|tx| tx.live_only())
+                .on_press(rune::TxHandler::any(|tx| tx.live_only()))
                 .a11y_hidden(),
         )
     } else {
         outer
     };
-    let mut rail = outer.child(bar);
+    let mut rail = outer;
+    if s.files.is_some() {
+        rail = rail.child(sidebar_switch(s, false, compact, titlebar_inset));
+    }
+    rail = rail.child(bar);
     if s.presentation.navigation.settings {
         rail = rail
             .child(el().key("settings-divider").w_full().h(1.).fill(*LINE))

@@ -118,7 +118,7 @@ pub(crate) fn overlay(s: &State, width: f32, height: f32, k: &Kit, layer: &mut V
     footer = footer.child(
         primary(labels.save)
             .disabled(saving || !matches!(original, Some(Some(_))))
-            .on_press_tx(choose_destination)
+            .on_press(choose_destination)
             .build(k)
             .key("save-conversation-image"),
     );

@@ -150,7 +150,7 @@ pub(crate) fn controls(s: &State, snap: &Snapshot, k: &Kit, compact: bool) -> Op
             .label(s.labels.voice.start)
             .help(s.labels.voice.start_help)
             .variant(IconButtonVariant::Ghost)
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 if !s.modal()
                     && !s.closing
                     && s.session.snapshot().is_some_and(|v| v.conversation == room)

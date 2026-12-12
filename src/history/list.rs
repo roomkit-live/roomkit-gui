@@ -50,7 +50,7 @@ pub fn list(s: &State, snap: &Snapshot, page: bool, k: &Kit) -> El {
         let close = crate::settings::close_button(k)
             .label(words.back)
             .help(words.back)
-            .on_press_tx(close_history)
+            .on_press(close_history)
             .build(k);
         return crate::settings::page(
             crate::settings::Header {
@@ -328,7 +328,7 @@ fn entry(s: &State, snap: &Snapshot, record: HistoryRow<'_>, k: &Kit) -> El {
         })
         .focusable(true)
         .disabled(disabled)
-        .on_press_tx(move |s: &mut State, tx| {
+        .on_press(move |s: &mut State, tx: &mut rune::Tx| {
             if s.navigation_locked()
                 || !s
                     .session

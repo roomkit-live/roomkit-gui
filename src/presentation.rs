@@ -53,7 +53,7 @@ impl WelcomeActions<'_> {
             .label(&message)
             .focusable(true)
             .disabled(!enabled)
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 if !enabled
                     || !s
                         .session
@@ -121,6 +121,23 @@ pub struct SidebarView<'a> {
 }
 
 impl SidebarView<'_> {
+    /// Bind an additional shortcut that replaces this menu with the project tree.
+    /// The window already supplies a Menu / Files switch above custom navigation.
+    pub fn files_button(&self, label: &str, element: El) -> Option<El> {
+        self.state.files.as_ref()?;
+        Some(
+            element
+                .role("button")
+                .label(label)
+                .help(label)
+                .focusable(true)
+                .disabled(self.state.navigation_locked())
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    crate::files::toggle(s, tx, true)
+                }),
+        )
+    }
+
     /// Whether the history page is being shown.
     pub fn showing_history(&self) -> bool {
         self.state.page == Page::History
@@ -145,7 +162,7 @@ impl SidebarView<'_> {
             .help(label)
             .focusable(true)
             .disabled(!enabled || s.navigation_locked())
-            .on_press_tx(move |s: &mut State, tx| {
+            .on_press(move |s: &mut State, tx: &mut rune::Tx| {
                 if s.navigation_locked()
                     || !s
                         .session

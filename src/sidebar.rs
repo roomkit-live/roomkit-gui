@@ -49,7 +49,7 @@ pub(crate) fn details(s: &State, snap: &Snapshot, k: &Kit) -> Option<El> {
         .variant(IconButtonVariant::GhostMuted)
         .label("Close details")
         .help("Close details")
-        .on_press_tx(|s: &mut State, tx| {
+        .on_press(|s: &mut State, tx: &mut rune::Tx| {
             s.details = Some(false);
             tx.focus_when_shown("composer", false);
         })

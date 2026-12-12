@@ -85,24 +85,23 @@ pub(crate) fn with_choices(container: El, s: &State, k: &Kit) -> El {
                     .a11y_hidden(),
             );
         }
-        list = list.child(
-            item.key(format!("{LIST}-{i}"))
-                .on_press_tx(move |s: &mut State, tx| {
-                    s.sync_input();
-                    if s.session
-                        .snapshot()
-                        .is_some_and(|snap| snap.conversation == room)
-                        && s.composer_choices()
-                            .and_then(|m| m.entries().get(i))
-                            .is_some_and(|e| e.replacement == address)
-                    {
-                        s.choose_argument(i);
-                        if s.session.input_choices().is_none() {
-                            tx.focus_when_shown("composer", false);
-                        }
+        list = list.child(item.key(format!("{LIST}-{i}")).on_press(
+            move |s: &mut State, tx: &mut rune::Tx| {
+                s.sync_input();
+                if s.session
+                    .snapshot()
+                    .is_some_and(|snap| snap.conversation == room)
+                    && s.composer_choices()
+                        .and_then(|m| m.entries().get(i))
+                        .is_some_and(|e| e.replacement == address)
+                {
+                    s.choose_argument(i);
+                    if s.session.input_choices().is_none() {
+                        tx.focus_when_shown("composer", false);
                     }
-                }),
-        );
+                }
+            },
+        ));
     }
     container.child(k.scroll_bar(list.key(LIST).max_h(185.0).scroll(ScrollSpec {
         stick_bottom: false,

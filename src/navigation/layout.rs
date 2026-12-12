@@ -86,12 +86,12 @@ impl Rail {
         self.mode == Mode::Hover
     }
 
-    pub(crate) fn reserves_icons(&self, width: f32) -> bool {
-        self.mode != Mode::Responsive || width < 760.
+    pub(crate) fn reserves_icons(&self, width: f32, project: bool) -> bool {
+        self.mode != Mode::Responsive || width < if project { 920. } else { 760. }
     }
 
-    pub(crate) fn compact(&self, width: f32) -> bool {
-        self.reserves_icons(width)
+    pub(crate) fn compact(&self, width: f32, project: bool) -> bool {
+        self.reserves_icons(width, project)
             && !(self.overlay() && (self.hovered || self.keyboard_focus || self.menu_open))
     }
 }
@@ -176,12 +176,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("preferences/sidebar-layout");
         let load = || Rail::from_file(Some(path.clone()));
-        assert!(!load().compact(1024.));
+        assert!(!load().compact(1024., false));
         load().select(Mode::Icons, "icons").unwrap();
-        assert!(load().compact(1024.));
+        assert!(load().compact(1024., false));
         load().select(Mode::Hover, "hover").unwrap();
         assert!(load().overlay());
         std::fs::write(&path, "unknown").unwrap();
-        assert!(!load().compact(1024.));
+        assert!(!load().compact(1024., false));
     }
 }

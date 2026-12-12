@@ -26,7 +26,7 @@ pub(crate) fn body_font() -> TextStyle {
 }
 
 pub(crate) fn body(content: impl Into<String>) -> El {
-    text(content)
+    text(content.into())
         .font(body_font())
         .color(*INK)
         .wrap()
@@ -34,7 +34,7 @@ pub(crate) fn body(content: impl Into<String>) -> El {
 }
 
 pub(crate) fn heading(content: impl Into<String>) -> El {
-    text(content)
+    text(content.into())
         .font(
             FontRole::Title.or(TextStyle::new(23.0, 600.0).family(Family::Named("Space Grotesk"))),
         )
@@ -86,11 +86,16 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let (width, height) = cx.window_size();
     let titlebar_inset = cx.titlebar_inset();
     let sidebar = s.presentation.sidebar.as_ref();
-    let reserved = sidebar.map_or_else(
-        || navigation::rail_width(s.rail.reserves_icons(width), titlebar_inset),
+    let menu_width = sidebar.map_or_else(
+        || {
+            navigation::rail_width(
+                s.rail.reserves_icons(width, s.files.is_some()),
+                titlebar_inset,
+            )
+        },
         |bar| bar.width(width, titlebar_inset),
     );
-    let workspace_width = width - reserved;
+    let workspace_width = width - menu_width;
     let columns = choice_columns(workspace_width);
     let shell = row().w_full().h_full().fill(*NAVY).color(*INK);
     let shell = shell.on_key_preview(|s: &mut State, key, tx| {
@@ -122,7 +127,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         return shell.padding(16.).child(opening);
     };
     let show_history = s.page == Page::History
-        && (sidebar.is_some() || s.rail.reserves_icons(width))
+        && (sidebar.is_some() || s.rail.reserves_icons(width, s.files.is_some()))
         && crate::history::offered(s, snap);
     let modal = (s.modal() && s.camera_window.is_none())
         || s.closing
@@ -130,7 +135,29 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         || matches!(s.page, Page::Commands | Page::Modes | Page::ReplySettings);
     let show_details = s.presentation.navigation.details
         && s.details
-            .unwrap_or(width >= 1000.0 && !snap.items.is_empty());
+            .unwrap_or(s.files.is_none() && width >= 1000.0 && !snap.items.is_empty());
+    let details = if !modal && show_details {
+        crate::sidebar::details(s, snap, k)
+    } else {
+        None
+    };
+    let files = s
+        .files
+        .as_ref()
+        .filter(|_| s.page == Page::Conversation && !modal && details.is_none());
+    let layout = files
+        .map(|f| f.layout(width, menu_width))
+        .unwrap_or_default();
+    let center_width = if layout.chat > 0. {
+        layout.chat
+    } else {
+        workspace_width
+    };
+    let shell = if s.files.is_some() {
+        shell.key_layer(move |s: &mut State, key, tx| crate::files::shortcut(s, key, tx, layout))
+    } else {
+        shell
+    };
     let mut band = header(snap);
     if s.task_rooms
         && !modal
@@ -184,11 +211,6 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     } else {
         main.child(band.key("workspace-header"))
     };
-    let details = if !modal && show_details {
-        crate::sidebar::details(s, snap, k)
-    } else {
-        None
-    };
     let mut space = if s.closing {
         sheet(
             s.labels.status.close_title,
@@ -203,7 +225,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
                 .child(button(s.labels.status.keep_open, |s| s.closing = false, k))
                 .child(
                     primary(s.labels.status.close_window)
-                        .on_press_tx(|_: &mut State, tx| tx.quit())
+                        .on_press(|_: &mut State, tx: &mut rune::Tx| tx.quit())
                         .build(k),
                 ),
         )
@@ -226,8 +248,8 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     } else if host_welcome && let Some(render) = &s.presentation.welcome {
         render(
             crate::WelcomeView {
-                width: workspace_width,
-                composer: crate::welcome::connected_composer(s, snap, workspace_width),
+                width: center_width,
+                composer: crate::welcome::connected_composer(s, snap, center_width),
             },
             crate::WelcomeActions {
                 state: s,
@@ -236,14 +258,14 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         )
         .key("host-welcome")
     } else if welcome {
-        crate::welcome::screen(s, snap, workspace_width, height)
+        crate::welcome::screen(s, snap, center_width, height)
     } else {
         let pane_width = if details.is_some() && width >= 1000.0 {
             crate::sidebar::WIDTH
         } else {
             0.0
         };
-        conversation(s, snap, k, workspace_width - pane_width)
+        conversation(s, snap, k, center_width - pane_width)
     };
     if let Some(pane) = details {
         space = if width >= 1000.0 {
@@ -253,18 +275,33 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         };
     }
     let mut layer = Vec::new();
-    let rail = if let Some(sidebar) = sidebar {
-        (sidebar.render)(crate::SidebarView {
+    let rail = if let Some(explorer) = files.filter(|_| layout.tree > 0.) {
+        explorer.sidebar(s, layout, titlebar_inset)
+    } else if let Some(sidebar) = sidebar {
+        let menu = (sidebar.render)(crate::SidebarView {
             state: s,
             snapshot: snap,
             window_width: width,
             compact: sidebar.compact(width),
             titlebar_inset,
-        })
-        .key("navigation-rail")
-        .w(reserved)
-        .min_w(reserved)
-        .h_full()
+        });
+        let rail =
+            if s.files.is_some() {
+                let compact = menu_width < 200.;
+                col()
+                    .fill(*RAIL)
+                    .child(
+                        navigation::sidebar_switch(s, false, compact, titlebar_inset)
+                            .px(if compact { 8. } else { 12. }),
+                    )
+                    .child(menu.min_h(0.).grow(1.))
+            } else {
+                menu
+            };
+        rail.key("navigation-rail")
+            .w(menu_width)
+            .min_w(menu_width)
+            .h_full()
     } else {
         navigation::rail(s, snap, width, show_details, titlebar_inset, &mut layer)
     };
@@ -284,9 +321,17 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
             .grow(1.)
             .child(space.min_h(0.).grow(1.)),
     );
-    let mut shell = if sidebar.is_none() && s.rail.overlay() {
+    let main = if let Some(explorer) = files {
+        explorer
+            .panels(s, layout, main, &mut layer)
+            .min_w(0.)
+            .grow(1.)
+    } else {
+        main
+    };
+    let mut shell = if layout.tree == 0. && sidebar.is_none() && s.rail.overlay() {
         shell
-            .child(rune::el().key("rail-space").w(reserved).min_w(reserved))
+            .child(rune::el().key("rail-space").w(menu_width).min_w(menu_width))
             .child(main)
             .child(rail.pin(Some(0.), Some(0.), None, Some(0.)))
     } else {
@@ -366,6 +411,10 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         .gap(14.0)
         .px(INSET)
         .py(18.0);
+    // Mounting the split pane changes the timeline's path. Restore where the reader
+    // was, while leaving a conversation already pinned to the bottom there.
+    let offset = s.timeline_offset.clone();
+    let restore = (!s.timeline_at_bottom).then(|| (timeline.clone(), offset.get()));
     area = area.child(
         col()
             .key(&timeline)
@@ -374,6 +423,13 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
             .min_h(0.0)
             .grow(1.0)
             .scroll(ScrollSpec { stick_bottom: true })
+            .on_scroll_offset(move |position| offset.set(position.offset[1]))
+            .on_mount(move |_: &mut State, tx| {
+                if let Some((key, y)) = &restore {
+                    tx.scroll_to_instant(key, 0., *y);
+                }
+                tx.live_only();
+            })
             .on_at_bottom_if(move |s: &mut State, at| {
                 if !s
                     .session
@@ -390,8 +446,9 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         area = area.child(
             Button::new(s.labels.status.back_to_bottom)
                 .variant(ButtonVariant::Outline)
-                .on_press_tx(move |_: &mut State, tx| tx.scroll_to_bottom(&timeline))
-                .build(k),
+                .on_press(move |_: &mut State, tx: &mut rune::Tx| tx.scroll_to_bottom(&timeline))
+                .build(k)
+                .key("back-to-bottom"),
         );
     }
     area = area.child(activity_status(s, snap, k));
@@ -613,7 +670,7 @@ fn catalogue(s: &State, snap: &Snapshot, columns: usize, k: &Kit) -> El {
     }
     let close = Button::new("Close")
         .variant(ButtonVariant::Outline)
-        .on_press_tx(navigation::toggle_commands)
+        .on_press(navigation::toggle_commands)
         .build(k);
     sheet("Commands", Some(filter), list, close).on_escape(navigation::toggle_commands)
 }
