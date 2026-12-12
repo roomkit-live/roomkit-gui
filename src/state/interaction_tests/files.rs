@@ -661,3 +661,76 @@ fn host_links_open_unlisted_paths_and_updates_mark_only_changed_tabs() {
             .any(|e| e.text.as_deref() == Some("Changed on disk · src/demo.rs"))
     );
 }
+
+#[test]
+fn clicking_an_offered_file_in_a_panel_or_sidebar_opens_the_local_preview() {
+    use roomkit_tui::protocol::{
+        Choice, CommandSpec, PanelSpec, SidebarAction, SidebarContent, SidebarEntry,
+        SidebarSection, SidebarSpec,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("test.rs"), "fn first() {}").unwrap();
+    for panel in [true, false] {
+        let mut snap = snapshot();
+        snap.commands.push(CommandSpec::new("files", "Files"));
+        let (mut s, host) = state(snap);
+        let mut files = Explorer::new(temp.path().into(), false).unwrap();
+        files.link = Some(|command, arg| {
+            if command == "files" {
+                arg.strip_prefix("open:").map(str::to_owned)
+            } else {
+                None
+            }
+        });
+        s.files = Some(files);
+        s.details = Some(true);
+        if panel {
+            s.apply(Event::Panel {
+                conversation: "room".into(),
+                panel: PanelSpec::new(
+                    "panel",
+                    "files",
+                    "Files · this conversation",
+                    "Open a project file",
+                )
+                .with_actions(vec![
+                    Choice::new("open:test.rs", "test.rs").with_description("Created"),
+                ])
+                .with_dismiss("dismiss"),
+            });
+        } else {
+            s.apply(Event::SidebarChanged {
+                conversation: "room".into(),
+                sidebar: Some(SidebarSpec::new(
+                    "Session",
+                    vec![
+                        SidebarSection::new(
+                            "Files",
+                            SidebarContent::Entries {
+                                entries: vec![
+                                    SidebarEntry::new("test.rs")
+                                        .with_detail("Created")
+                                        .with_action(SidebarAction::new("files", "open:test.rs")),
+                                ],
+                            },
+                        )
+                        .with_action(SidebarAction::new("files", "")),
+                    ],
+                )),
+            });
+        }
+        let mut rt = Runtime::new(s, crate::view::window, (1240., 800.), Env::new(true, 1.));
+        rt.set_system_reduced_motion(true);
+        rt.frame(0.);
+        press_label(&mut rt, "test.rs");
+        wait_for(&mut rt, "source-test.rs");
+        assert_eq!(rt.state.details, Some(false));
+        if panel {
+            assert_eq!(
+                host.try_recv().unwrap().command,
+                crate::view::invoke("files", "dismiss")
+            );
+        }
+        assert!(host.try_recv().is_err());
+    }
+}
