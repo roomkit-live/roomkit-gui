@@ -23,7 +23,13 @@ const MAX_ENTRIES: usize = 10_000;
 type Node = FileNode<u64>;
 type Job<T> = Reply<io::Result<T>>;
 
+pub(crate) type Link = fn(&str, &str) -> Option<String>;
+pub(crate) type Updates = Box<dyn FnMut() -> Option<Vec<String>>>;
+
 pub(crate) struct Explorer {
+    pub(crate) link: Option<Link>,
+    pub(crate) updates: Option<Updates>,
+    requested: Option<String>,
     root: Arc<Dir>,
     name: String,
     tree: TreeModel<Node>,
@@ -51,6 +57,7 @@ enum Pane {
 }
 
 struct Tab {
+    stale: bool,
     path: String,
     content: Content,
     offset: std::rc::Rc<std::cell::Cell<f32>>,
@@ -76,6 +83,9 @@ impl Explorer {
     pub(crate) fn new(path: PathBuf, writable: bool) -> io::Result<Self> {
         let root = Dir::open_ambient_dir(&path, cap_std::ambient_authority())?;
         let mut explorer = Self {
+            link: None,
+            updates: None,
+            requested: None,
             root: Arc::new(root),
             name: path
                 .file_name()
@@ -134,8 +144,50 @@ impl Explorer {
         }
     }
 
+    pub(crate) fn request_link(&mut self, command: &str, argument: &str) -> bool {
+        let Some(path) = self.link.and_then(|link| link(command, argument)) else {
+            return false;
+        };
+        if path.chars().any(char::is_control)
+            || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+            || !std::path::Path::new(&path)
+                .components()
+                .all(|p| matches!(p, std::path::Component::Normal(_)))
+        {
+            return false;
+        }
+        self.requested = Some(path);
+        true
+    }
+
+    fn poll_host(&mut self, tx: &mut rune::Tx) -> bool {
+        let mut changed = false;
+        if let Some(paths) = self.updates.as_mut().and_then(|poll| poll()) {
+            for tab in &mut self.tabs {
+                if paths.is_empty()
+                    || paths
+                        .iter()
+                        .any(|p| std::path::Path::new(&tab.path).starts_with(p))
+                {
+                    tab.stale = true;
+                }
+            }
+            self.refresh();
+            changed = true;
+        }
+        if let Some(id) = self.requested.take() {
+            if let Some(tab) = self.tabs.iter_mut().find(|t| t.path == id) {
+                tab.content = load(self.root.clone(), id.clone());
+                tab.stale = false;
+            }
+            self.open_path(&id, tx);
+            changed = true;
+        }
+        changed
+    }
+
     pub(crate) fn poll(&mut self, tx: &mut rune::Tx) -> bool {
-        let mut changed = self.poll_action(tx);
+        let mut changed = self.poll_action(tx) | self.poll_host(tx);
         let mut reopen = Vec::new();
         self.folders.retain(|id, job| {
             let Some(result) = finish(job) else {
@@ -199,6 +251,7 @@ impl Explorer {
     fn open_path(&mut self, id: &str, tx: &mut rune::Tx) {
         if !self.tabs.iter().any(|tab| tab.path == id) {
             self.tabs.push(Tab {
+                stale: false,
                 path: id.to_owned(),
                 content: load(self.root.clone(), id.to_owned()),
                 offset: Default::default(),

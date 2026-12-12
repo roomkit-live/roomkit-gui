@@ -101,6 +101,8 @@ pub struct Workspace {
     presentation: presentation::Presentation,
     file_root: Option<std::path::PathBuf>,
     file_actions: bool,
+    file_link: Option<files::Link>,
+    file_updates: Option<files::Updates>,
     folder_field: Option<(&'static str, &'static str)>,
     removal_note: Option<&'static str>,
     choices: Option<ChoiceStyler>,
@@ -121,6 +123,26 @@ impl Workspace {
     #[must_use]
     pub fn with_file_explorer(mut self, root: impl Into<std::path::PathBuf>) -> Self {
         self.file_root = Some(root.into());
+        self
+    }
+
+    /// Open a project-relative file from a clicked host sidebar or panel action.
+    /// The callback maps a command and its argument to a path, or returns none
+    /// to let the host handle the action normally.
+    #[must_use]
+    pub fn with_file_links(mut self, link: fn(&str, &str) -> Option<String>) -> Self {
+        self.file_link = Some(link);
+        self
+    }
+
+    /// Poll a nonblocking source of changed project paths. An empty batch marks
+    /// all previews stale. Return none while there are no new changes.
+    #[must_use]
+    pub fn with_file_updates(
+        mut self,
+        poll: impl FnMut() -> Option<Vec<String>> + 'static,
+    ) -> Self {
+        self.file_updates = Some(Box::new(poll));
         self
     }
 
@@ -363,6 +385,10 @@ impl Workspace {
             self.presentation.light,
             move |s| {
                 s.files = files;
+                if let Some(explorer) = &mut s.files {
+                    explorer.link = self.file_link;
+                    explorer.updates = self.file_updates;
+                }
                 s.history = self.history.map(history::History::new);
                 if let Some(history) = &mut s.history {
                     history.unavailable = self.labels.history.unavailable;

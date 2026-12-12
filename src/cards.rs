@@ -318,7 +318,16 @@ pub(crate) fn activate_entry(
                 .picker()
                 .is_some_and(|p| p.command() == name && p.entries().into_iter().any(offers))
         };
-        if offered {
+        if offered
+            && let Some(panel) = s.session.panel()
+            && s.files
+                .as_mut()
+                .is_some_and(|files| files.request_link(&name, &target))
+        {
+            let close = close_action(&name, Some(&panel.spec().dismiss), generation);
+            close(s);
+            s.details = Some(false);
+        } else if offered {
             s.send(invoke(&name, &target));
         }
     }

@@ -319,6 +319,14 @@ fn invoke_offered(
             SidebarContent::Entries { entries } if entries.iter().any(|e| e.action.as_ref() == Some(action)))
     }));
     if offered
+        && s.files
+            .as_mut()
+            .is_some_and(|files| files.request_link(&action.command, &action.arguments))
+    {
+        s.details = Some(false);
+        return;
+    }
+    if offered
         && s.send(invoke(&action.command, &action.arguments)).is_some()
         && s.task_rooms
         && matches!(action.command.as_str(), "tasks" | "back")

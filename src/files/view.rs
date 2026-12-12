@@ -341,6 +341,11 @@ impl Explorer {
             } else {
                 name
             };
+            let title = if tab.stale {
+                format!("● {title}")
+            } else {
+                title.to_owned()
+            };
             TabItem::new(tab.path.as_str(), title)
                 .icon(file_icon(name))
                 .help(&tab.path)
@@ -392,13 +397,17 @@ impl Tab {
             .center_y()
             .border_sides([0., 0., 1., 0.], *LINE)
             .child(
-                text(&path)
-                    .color(*MUTED)
-                    .font(caption_font())
-                    .grow(1.)
-                    .min_w(0.)
-                    .truncate_middle()
-                    .help(&path),
+                text(if self.stale {
+                    format!("Changed on disk · {path}")
+                } else {
+                    path.clone()
+                })
+                .color(if self.stale { k.c.warning.fg } else { *MUTED })
+                .font(caption_font())
+                .grow(1.)
+                .min_w(0.)
+                .truncate_middle()
+                .help(&path),
             )
             .child(icon(&glyphs::LOCK, 13.).color(*MUTED).help("Read only"))
             .child(
@@ -406,6 +415,7 @@ impl Tab {
                     .on_press(move |s: &mut State| {
                         let f = files(s);
                         if let Some(tab) = f.tabs.iter_mut().find(|t| t.path == path) {
+                            tab.stale = false;
                             tab.content = load(f.root.clone(), path.clone());
                         }
                     })

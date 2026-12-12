@@ -134,6 +134,7 @@ impl Explorer {
             Change::Renamed(old, path) => {
                 self.close(path, tx);
                 if let Some(tab) = self.tabs.iter_mut().find(|t| &t.path == old) {
+                    tab.stale = false;
                     tab.path.clone_from(path);
                     tab.content = load(self.root.clone(), path.clone());
                     if self.active.as_ref() == Some(old) {

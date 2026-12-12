@@ -620,3 +620,44 @@ fn expanded_sidebar_keeps_the_wordmark_above_the_switch_in_both_views() {
         assert_eq!(header(&rt), files_header);
     }
 }
+
+#[test]
+fn host_links_open_unlisted_paths_and_updates_mark_only_changed_tabs() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::create_dir(temp.path().join("src")).unwrap();
+    fs::write(temp.path().join("src/demo.rs"), "fn first() {}").unwrap();
+    let (mut s, _host) = state(snapshot());
+    let mut files = Explorer::new(temp.path().into(), false).unwrap();
+    files.link = Some(|command, arg| (command == "open").then(|| arg.to_owned()));
+    assert!(!files.request_link("other", "src/demo.rs"));
+    for bad in ["../outside", "/absolute", "dir/../file", "", "bad\nname"] {
+        assert!(!files.request_link("open", bad));
+    }
+    assert!(files.request_link("open", "src/demo.rs"));
+    s.files = Some(files);
+    let mut rt = Runtime::new(s, crate::view::window, (1180., 740.), Env::new(true, 1.));
+    rt.frame(0.);
+    wait_for(&mut rt, "source-src/demo.rs");
+    for (path, stale) in [("other", false), ("src/demo.rs", true)] {
+        let mut batch = Some(vec![path.to_owned()]);
+        rt.update(|s, tx| {
+            let files = s.files.as_mut().unwrap();
+            files.updates = Some(Box::new(move || batch.take()));
+            files.poll(tx);
+        });
+        rt.frame(0.);
+        assert_eq!(
+            rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some("Changed on disk · src/demo.rs")),
+            stale
+        );
+    }
+    press_label(&mut rt, "Reload file");
+    wait_for(&mut rt, "source-src/demo.rs");
+    assert!(
+        !rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some("Changed on disk · src/demo.rs"))
+    );
+}
