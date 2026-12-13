@@ -734,3 +734,50 @@ fn clicking_an_offered_file_in_a_panel_or_sidebar_opens_the_local_preview() {
         assert!(host.try_recv().is_err());
     }
 }
+
+#[test]
+fn icons_only_puts_new_conversation_immediately_below_the_logo_before_files() {
+    use roomkit_tui::protocol::CommandSpec;
+    let root = tempfile::tempdir().unwrap();
+    let mut snap = snapshot();
+    snap.commands.push(CommandSpec::new("new", "New"));
+    snap.commands.push(CommandSpec::new("resume", "Resume"));
+    let (mut s, host) = state(snap);
+    s.history = Some(crate::history::History::new(Box::new(|_| {
+        std::sync::mpsc::channel().1
+    })));
+    s.files = Some(Explorer::new(root.path().into(), false).unwrap());
+    s.brand = Some(crate::theme::Brand::load(
+        &rune::ImageCache::new(std::sync::Arc::new(|| {})),
+        false,
+    ));
+    let mut rt = Runtime::new(s, crate::view::window, (1180., 740.), Env::new(true, 2.));
+    rt.set_system_reduced_motion(true);
+    rt.set_titlebar_inset(67.);
+    rt.frame(0.);
+    press_role(&mut rt, "radio", "Menu");
+    press_label(&mut rt, "Settings");
+    press_role(&mut rt, "menuitem", "Sidebar layout");
+    for _ in 0..3 {
+        rt.frame(1. / 60.);
+    }
+    press_role(&mut rt, "menuitemcheckbox", "Icons only");
+    for width in [1180., 620.] {
+        rt.set_viewport((width, 740.), 2.);
+        rt.frame(0.);
+        let [brand, new, files, history] = ["brand", "New conversation", "Files", "Conversations"]
+            .map(|key| rt.find(key).unwrap());
+        assert!(brand.1 < new.1 && new.1 < files.1 && files.1 < history.1);
+        assert_eq!(new.1 - brand.1, files.1 - new.1);
+        assert_eq!(files.1 - new.1, history.1 - files.1);
+        press_label(&mut rt, "Files");
+        press_role(&mut rt, "radio", "Menu");
+        assert_eq!(rt.find("New conversation"), Some(new));
+    }
+    press_label(&mut rt, "New conversation");
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("new", "")
+    );
+    assert!(host.try_recv().is_err());
+}

@@ -238,13 +238,22 @@ fn brand_row(brand: &Brand, compact: bool) -> El {
 }
 
 /// Both left sidebar views put the selector above the scrolling content.
-pub(crate) fn sidebar_switch(s: &State, tree: bool, compact: bool, inset: f32) -> El {
+pub(crate) fn sidebar_switch(
+    s: &State,
+    tree: bool,
+    compact: bool,
+    inset: f32,
+    above_files: Option<El>,
+) -> El {
     let top = if inset > 0. { 38. } else { 12. };
     let mut header = col().key("sidebar-switch").w_full().pt(top);
     if let Some(brand) = &s.brand {
         header = header.child(brand_row(brand, compact));
     }
     if compact {
+        if let Some(action) = above_files {
+            header = header.child(action);
+        }
         return header.gap(5.).child(
             item(
                 "Files",
@@ -349,10 +358,15 @@ pub fn rail(
         .disabled(locked)
     };
     let offered = |name: &str| snap.commands.iter().any(|cmd| cmd.name == name);
+    let mut above_files = None;
     if history && offered("new") {
-        bar = bar.child(
-            host_item("new", "New conversation", &rune_kit::glyphs::PLUS).disabled(!s.can_switch()),
-        );
+        let new =
+            host_item("new", "New conversation", &rune_kit::glyphs::PLUS).disabled(!s.can_switch());
+        if compact && s.files.is_some() {
+            above_files = Some(new);
+        } else {
+            bar = bar.child(new);
+        }
     } else {
         bar = bar.child(
             item(
@@ -433,7 +447,13 @@ pub fn rail(
     };
     let mut rail = outer;
     if s.files.is_some() {
-        rail = rail.child(sidebar_switch(s, false, compact, titlebar_inset));
+        rail = rail.child(sidebar_switch(
+            s,
+            false,
+            compact,
+            titlebar_inset,
+            above_files,
+        ));
     }
     rail = rail.child(bar);
     if s.presentation.navigation.settings {

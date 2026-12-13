@@ -285,19 +285,18 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
             compact: sidebar.compact(width),
             titlebar_inset,
         });
-        let rail =
-            if s.files.is_some() {
-                let compact = menu_width < 200.;
-                col()
-                    .fill(*RAIL)
-                    .child(
-                        navigation::sidebar_switch(s, false, compact, titlebar_inset)
-                            .px(if compact { 8. } else { 12. }),
-                    )
-                    .child(menu.min_h(0.).grow(1.))
-            } else {
-                menu
-            };
+        let rail = if s.files.is_some() {
+            let compact = menu_width < 200.;
+            col()
+                .fill(*RAIL)
+                .child(
+                    navigation::sidebar_switch(s, false, compact, titlebar_inset, None)
+                        .px(if compact { 8. } else { 12. }),
+                )
+                .child(menu.min_h(0.).grow(1.))
+        } else {
+            menu
+        };
         rail.key("navigation-rail")
             .w(menu_width)
             .min_w(menu_width)

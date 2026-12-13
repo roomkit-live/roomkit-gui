@@ -325,7 +325,7 @@ impl Explorer {
             .h_full()
             .fill(*RAIL)
             .border_sides([0., 1., 0., 0.], *LINE)
-            .child(crate::navigation::sidebar_switch(s, true, false, titlebar_inset).px(12.))
+            .child(crate::navigation::sidebar_switch(s, true, false, titlebar_inset, None).px(12.))
             .child(pane.child(tree))
     }
 
