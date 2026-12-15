@@ -1,4 +1,5 @@
 mod agents;
+mod decisions;
 mod files;
 mod library;
 mod photo;
@@ -1930,7 +1931,7 @@ fn permission_scope_and_choices_stay_visible_while_reviewing_a_long_action() {
     rt.frame(0.);
     press_label(&mut rt, "Allow once");
     assert!(host.try_recv().is_err());
-    let key = "sheet-Review this action";
+    let key = "review-permit";
     let scope = rt.find("permission-scope").unwrap();
     assert!(scope.1 < 580.);
     assert!(rt.scroll_max_f64(key).unwrap().1 > 0.);

@@ -1,14 +1,13 @@
 use crate::state::State;
-use crate::theme::{LIGHT, caption, choice_grid, empty_state, highlighted_row, no_matches, panel};
+use crate::theme::{LIGHT, caption, choice_grid, empty_state, highlighted_row, no_matches};
 use crate::view::{body, button, invoke, sheet};
-use roomkit_tui::protocol::{Choice, Decision, Permission};
-use rune::{El, Key, KeyEvent, Tx, col, row};
+use roomkit_tui::protocol::Choice;
+use rune::{El, Key, KeyEvent, Tx, col};
 use rune_kit::{Kit, TextInput};
-use std::time::Instant;
 
 pub(crate) fn current(s: &State, columns: usize, k: &Kit) -> Option<El> {
     if let Some(p) = s.session.permissions().first() {
-        return Some(permission(s, p, k));
+        return Some(crate::permission::review(s, p, k));
     }
     if let Some(q) = s.session.question() {
         return Some(crate::questions::question(s, q.question(), k));
@@ -348,96 +347,6 @@ pub(crate) fn close_action(
             s.dialogs.dismiss();
         }
     }
-}
-
-// Direction overrides and invisible controls in approval details should be inspectable.
-fn literal(value: &str) -> String {
-    let mut out = String::new();
-    for c in value.chars() {
-        if (c.is_control() && c != '\n')
-            || matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}')
-        {
-            out.extend(c.escape_unicode());
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-fn permission(s: &State, p: &Permission, k: &Kit) -> El {
-    if s.shown.get().is_none() {
-        s.shown.set(Some(Instant::now()));
-    }
-    let mut card = panel()
-        .child(body(literal(&p.title)).wrap_anywhere())
-        .child(caption(format!(
-            "Requested by {}",
-            literal(s.session.actor_name(&p.actor))
-        )));
-    if let Some(origin) = &p.origin {
-        card = card.child(body(format!("Conversation · {}", literal(origin.as_str()))));
-    }
-    if let Some(summary) = &p.summary {
-        card = card.child(body(literal(summary)).wrap_anywhere());
-    }
-    let mut actions = row().gap(10.0).flex_wrap();
-    if s.session.open_permission_room().is_some() {
-        let id = p.id.clone();
-        actions = actions.child(
-            button(
-                "Open conversation",
-                move |s| {
-                    if !s.closing
-                        && s.approve_ready(&id)
-                        && let Some(cmd) = s.session.open_permission_room()
-                    {
-                        s.send(cmd);
-                    }
-                },
-                k,
-            )
-            .key("open-permission-room")
-            .disabled(!s.approve_ready(&p.id)),
-        );
-    }
-    for (label, decision) in [("Deny", Decision::Deny), ("Allow once", Decision::Allow)] {
-        let id = p.id.clone();
-        actions = actions.child(
-            button(
-                label,
-                move |s| {
-                    if !s.closing
-                        && s.approve_ready(&id)
-                        && let Some(cmd) = s.session.decide(decision)
-                    {
-                        s.send(cmd);
-                    }
-                },
-                k,
-            )
-            .disabled(!s.approve_ready(&p.id)),
-        );
-    }
-    let content = col().gap(14.).child(card).child(
-        body(literal(&p.detail))
-            .wrap_anywhere()
-            .key("permission-detail"),
-    );
-    // Keep the scope with the buttons even when a long diff is scrolled.
-    let footer = col()
-        .min_w(0.)
-        .w_full()
-        .gap(8.)
-        .child(
-            body("Allow once covers only this request. Changes it makes can last.")
-                .key("permission-scope"),
-        )
-        .child(caption(
-            "Deny skips this action. The agent may need another way to continue.",
-        ))
-        .child(actions);
-    sheet("Review this action", None, content, footer)
 }
 
 #[cfg(test)]

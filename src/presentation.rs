@@ -235,6 +235,7 @@ pub(crate) struct Composer {
 
 #[derive(Default)]
 pub(crate) struct Presentation {
+    pub permission_review: Option<crate::PermissionReviewer>,
     pub photo: Option<crate::photo::Source>,
     pub image_labels: crate::ImagePreviewLabels,
     pub light: bool,

@@ -3,6 +3,7 @@
 mod cards;
 mod composer;
 mod copy;
+mod decisions;
 mod dialogs;
 mod files;
 mod forms;
@@ -13,6 +14,7 @@ mod menus;
 mod model_library;
 mod navigation;
 mod notification;
+mod permission;
 mod photo;
 mod presentation;
 mod processes;
@@ -33,6 +35,7 @@ pub use labels::{
     AttachmentLabels, ComposerLabels, HistoryListLabels, InterfaceLabels, StatusLabels, VoiceLabels,
 };
 pub use menus::{ChoiceRole, ChoiceStyler, ProfileAction, ProfileActions, ProfileEditor};
+pub use permission::{PermissionReview, PermissionReviewer};
 pub use photo::PhotoLabels;
 pub use presentation::{
     ComposerView, NavigationOptions, SidebarAction, SidebarView, WelcomeActions, WelcomeView,
@@ -331,6 +334,14 @@ impl Workspace {
     /// Explain which additional application-owned files a deletion will remove.
     pub fn with_removal_note(mut self, note: &'static str) -> Self {
         self.removal_note = Some(note);
+        self
+    }
+
+    /// Split a host's approval text into labeled sections for the desktop.
+    /// Return None to display the complete unstructured request.
+    #[must_use]
+    pub fn with_permission_review(mut self, review: PermissionReviewer) -> Self {
+        self.presentation.permission_review = Some(review);
         self
     }
 
