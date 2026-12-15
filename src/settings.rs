@@ -111,6 +111,31 @@ pub(crate) fn page(
         .child(k.scroll_bar(scroll))
 }
 
+pub(crate) fn font_licenses(k: &Kit) -> El {
+    use crate::state::{Page, State};
+    let close = |s: &mut State, tx: &mut rune::Tx| {
+        if s.page == Page::FontLicenses && !s.modal() && !s.closing {
+            s.page = Page::Conversation;
+            tx.focus_when_shown("composer", false);
+        }
+    };
+    page(
+        Header::from_title("Font licenses", &rune_kit::glyphs::INFO),
+        close_button(k)
+            .on_press(close)
+            .build(k)
+            .key("close-font-licenses"),
+        None,
+        crate::view::body(crate::FONT_LICENSES)
+            .w_full()
+            .wrap_anywhere()
+            .padding(16.),
+        "font-licenses".into(),
+        k,
+    )
+    .on_escape(close)
+}
+
 pub(crate) fn group(title: &str, content: El) -> El {
     let surface = col()
         .w_full()

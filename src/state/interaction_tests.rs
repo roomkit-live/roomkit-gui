@@ -1158,6 +1158,54 @@ fn block_buttons_copy_only_their_own_source() {
 }
 
 #[test]
+fn a_long_streaming_table_tracks_the_bottom_until_the_reader_scrolls_up() {
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    snap.active_run = Some("run".into());
+    let (s, _host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (1040., 720.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    let append = |rt: &mut Runtime<State>, text: String| {
+        rt.state.apply(Event::TextDelta {
+            conversation: "room".into(),
+            actor: "agent".into(),
+            message: "draft".into(),
+            run: "run".into(),
+            text,
+        });
+        rt.invalidate();
+        rt.frame(0.);
+        rt.frame(0.5);
+    };
+    let mounted = |rt: &Runtime<State>, value: &str| {
+        rt.elements()
+            .iter()
+            .any(|e| !e.exiting && e.text.as_deref().is_some_and(|t| t.contains(value)))
+    };
+    let mut table = String::from("| Item | Count |\n| --- | --- |\n");
+    for i in 0..180 {
+        table.push_str(&format!("| entry-{i:03} | {i} |\n"));
+    }
+    append(&mut rt, table);
+    assert!(mounted(&rt, "entry-179"));
+    assert!(!mounted(&rt, "entry-000"));
+    append(&mut rt, "| entry-180 | 180 |\n".into());
+    assert!(mounted(&rt, "entry-180"));
+    rt.update(|_, tx| tx.scroll_to_instant("timeline-room", 0., 0.));
+    rt.frame(0.);
+    rt.frame(0.5);
+    append(&mut rt, "| entry-181 | 181 |\n".into());
+    assert!(mounted(&rt, "entry-000"));
+    assert!(!mounted(&rt, "entry-181"));
+    let (x, y) = rt.find("back-to-bottom").unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.);
+    rt.frame(0.5);
+    assert!(mounted(&rt, "entry-181"));
+}
+
+#[test]
 fn a_long_streaming_reply_updates_its_copy_button_and_settles_its_markdown() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     snap.active_run = Some("run".into());
@@ -1166,7 +1214,16 @@ fn a_long_streaming_reply_updates_its_copy_button_and_settles_its_markdown() {
     let (s, _host) = state(snap);
     let mut rt = Runtime::new(
         s,
-        |s, _| crate::transcript::transcript(s, s.session.snapshot().unwrap(), &s.kit),
+        |s, _| {
+            rune::col()
+                .w_full()
+                .h_full()
+                .scroll(rune::ScrollSpec { stick_bottom: true })
+                .child(
+                    crate::transcript::transcript(s, s.session.snapshot().unwrap(), &s.kit)
+                        .w_full(),
+                )
+        },
         (700., 2200.),
         Env::new(true, 1.),
     );

@@ -113,6 +113,7 @@ fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {
     }
     let markdown = || {
         let md = Markdown::new(words)
+            .windowed(true)
             .streaming(s.session.is_message_streaming(m))
             .style(MarkdownStyle::from_kit(k).body_font(font));
         let body = render_markdown(s, md, k);

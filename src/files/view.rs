@@ -355,8 +355,13 @@ impl Explorer {
             .tabs(items)
             .active(self.active.as_deref())
             .viewport_width(Some(width.max(0.)))
-            .overflow(TabOverflow::Scroll { fade_width: 12. })
-            .tab_min_width(124.)
+            .overflow(TabOverflow::ShrinkThenScroll {
+                min_width: 96.,
+                max_width: 224.,
+                pinned_width: 36.,
+                fade_width: 12.,
+            })
+            .intrinsic_widths(true)
             .fill(*RAIL)
             .drag_state(&self.drag, |s: &mut State| &mut files(s).drag)
             .on_select(|s, id, tx| files(s).select(id, tx))
@@ -371,6 +376,13 @@ impl Explorer {
                 }
             })
             .build(k)
+            .chain_on_layout_tx(|s: &mut State, _, tx| {
+                // Resizing the split can push the selected file out of view.
+                if let Some(id) = &files(s).active {
+                    tx.scroll_into_view_in("file-tabs", format!("t-{id}"));
+                }
+                tx.live_only();
+            })
     }
 }
 

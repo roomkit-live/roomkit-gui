@@ -60,7 +60,10 @@ between them. The open tabs, draft, expanded folders and reading positions
 survive the switch.
 
 Choose a file to open the right pane. Drag the divider to resize it or
-double-click to reset the split. Close a tab with its × or Cmd/Ctrl+W.
+double-click to reset the split. Tabs fit their file names, then shrink together
+as space runs out. Use the mouse wheel over the tabs or the arrows to scroll.
+Resizing the pane brings the active tab into view. Hover for the full relative
+path. Close a tab with its ×, a middle click or Cmd/Ctrl+W.
 Closing the last tab gives the space back to the conversation. In [icon mode](assets/sidebar-icons.png),
 the folder button below the RoomKit logo opens the tree. Smaller windows show fewer
 panes at a time and keep a way back to the conversation.
@@ -107,7 +110,7 @@ revision into your application's **workspace root**. Cargo reads those
 overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/bd967c7b0e94f17e0d1441a5160c14a311c66268/Cargo.toml)
 
 The sample pins above predate Files. For this checkout use the dependency
-versions and five platform patches in [Cargo.toml](Cargo.toml). See the
+versions and six platform patches in [Cargo.toml](Cargo.toml). See the
 [Rune upgrade notes](docs/rune.md) for host changes.
 
 On Linux the default build uses Wayland. To support both Wayland and X11,

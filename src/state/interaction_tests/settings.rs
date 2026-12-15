@@ -148,6 +148,26 @@ fn skills_reload_and_switch_keep_the_catalogue_open_while_the_name_opens_details
 }
 
 #[test]
+fn font_licenses_are_available_offline_without_a_host_command() {
+    let snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    let (s, host) = state(snap);
+    let mut rt = Runtime::new(s, crate::view::window, (1180., 720.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    press_label(&mut rt, "Settings");
+    press_role(&mut rt, "menuitem", "Font licenses");
+    assert!(rt.scroll_max_f64("font-licenses").unwrap().1 > 0.);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some(crate::FONT_LICENSES))
+    );
+    press_label(&mut rt, "Close");
+    assert!(rt.find("font-licenses").is_none());
+    assert!(host.try_recv().is_err());
+}
+
+#[test]
 fn settings_menu_and_submenu_use_the_rail_typography() {
     let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
     snap.commands.push(CommandSpec::new("agents", "Agents"));

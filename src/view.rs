@@ -132,7 +132,10 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let modal = (s.modal() && s.camera_window.is_none())
         || s.closing
         || show_history
-        || matches!(s.page, Page::Commands | Page::Modes | Page::ReplySettings);
+        || matches!(
+            s.page,
+            Page::Commands | Page::Modes | Page::ReplySettings | Page::FontLicenses
+        );
     let show_details = s.presentation.navigation.details
         && s.details
             .unwrap_or(s.files.is_none() && width >= 1000.0 && !snap.items.is_empty());
@@ -181,7 +184,7 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         && !s.closing
         && s.session.permissions().is_empty()
         && s.session.question().is_none()
-        && (s.page == Page::ReplySettings
+        && (matches!(s.page, Page::ReplySettings | Page::FontLicenses)
             || s.session
                 .form()
                 .is_some_and(|f| crate::settings::glyph(&f.spec().command).is_some())
@@ -243,6 +246,8 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
         mode_menu(s, snap, mode, k)
     } else if s.page == Page::ReplySettings {
         crate::composer::settings_sheet(s, snap, k)
+    } else if s.page == Page::FontLicenses {
+        crate::settings::font_licenses(k)
     } else if s.page == Page::Commands {
         catalogue(s, snap, columns, k)
     } else if host_welcome && let Some(render) = &s.presentation.welcome {

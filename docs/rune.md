@@ -1,10 +1,23 @@
-# Rune and the project file explorer
+# Rune integration
 
-This checkout moves from [`7dcd352`](https://github.com/anomalyco/rune/tree/7dcd352858a84d93346fc734a16d71c33c8e5bb2)
-to [`ea50a8f`](https://github.com/anomalyco/rune/tree/ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0),
-the `dev` revision inspected on 12 December 2026.
+This checkout updates Rune from [`ea50a8f`](https://github.com/anomalyco/rune/tree/ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0)
+to [`5accbbc`](https://github.com/anomalyco/rune/tree/5accbbc233d8106f3ce9565ea34665e083d5409e).
+
+## Conversation rendering
+
+The transcript opts into `Markdown::windowed(true)`. For more than 32 top-level
+blocks or more than 32 table body rows, Rune lays out the visible range and a
+buffer on each side. The timeline follows streaming replies while pinned to the
+bottom. Scroll up to read earlier rows and use **Back to bottom** to resume.
+The host still controls voice calls. Rune's optional speech synthesis stays off.
 
 ## What Files uses
+
+Rune's [adaptive tabs](https://github.com/anomalyco/rune/pull/6781) use
+`TabOverflow::ShrinkThenScroll` and `intrinsic_widths(true)`. Each tab starts
+at its title width, between 96 and 224 points at the default text size. Longer
+titles give up more space as the pane narrows. Once the tabs reach their
+minimum, the strip scrolls. Resizing the pane reveals the active file.
 
 The [previous kit](https://github.com/anomalyco/rune/blob/7dcd352858a84d93346fc734a16d71c33c8e5bb2/crates/rune-kit/src/lib.rs)
 already exposed `Tree`, `TreeModel`, `FileNode`, `TabStrip`, `CodeView` and
@@ -44,7 +57,7 @@ Three upstream changes are particularly useful here.
 
 1. Use the GUI checkout or a Git revision containing Files. Match the GUI's
    `roomkit-tui` revision so the host and GUI share protocol types.
-2. Copy the five overrides from [Cargo.toml](../Cargo.toml) into the host
+2. Copy the six overrides from [Cargo.toml](../Cargo.toml) into the host
    workspace root. For Linux hosts that support X11 alongside Wayland,
    enable `features = ["x11"]` on `roomkit-gui` and remove any direct
    `rune` dependency used only for X11. Custom views can import
@@ -63,9 +76,17 @@ Three upstream changes are particularly useful here.
    message cannot choose it. Add `.with_file_actions()` only if the user
    may create, rename and delete files in that directory. See the
    [example](../examples/files.rs).
-5. Regenerate the host lockfile and run its desktop checks. In this crate,
-   `cargo audit` reported the same [six warnings](../SECURITY.md#dependency-advisories)
-   before and after the migration.
+5. Refresh the host lockfile. The new `wgpu` override joins `wgpu-hal` and
+   `naga`. A lockfile with registry `wgpu` 30.0.2 can leave the patch unused.
+   Run `cargo update -p wgpu --precise 30.0.1` and verify that
+   `cargo tree --locked -p wgpu --depth 0` shows Rune's Git revision.
+   GUI enables the wgpu presenter on macOS, GLES fallback on Linux and
+   `cpu-boot` for software rendering and pixel tests.
+6. The pinned `rune-text` declares `MIT AND OFL-1.1`. The default Settings
+   menu shows [the font notices](../assets/font-licenses.txt). Hosts with a
+   custom sidebar can include `roomkit_gui::FONT_LICENSES` in their notices.
+   Run the host's desktop checks and review the [remaining maintenance
+   advisories](../SECURITY.md#dependency-advisories).
 
 ## Further options
 

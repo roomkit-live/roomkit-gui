@@ -271,6 +271,60 @@ fn the_keyboard_opens_an_image_and_closing_a_loading_tab_discards_its_reply() {
 }
 
 #[test]
+fn file_tabs_shrink_by_title_before_scrolling_to_the_active_file() {
+    let root = tempfile::tempdir().unwrap();
+    let names = [
+        "a.rs",
+        "project-configuration-schema.json",
+        "settings.rs",
+        "timeline.rs",
+        "response.txt",
+    ];
+    for name in names {
+        fs::write(root.path().join(name), name).unwrap();
+    }
+    let (mut s, _host) = state(snapshot());
+    s.files = Some(Explorer::new(root.path().into(), false).unwrap());
+    let mut rt = Runtime::new(s, crate::view::window, (2100., 690.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    wait_for(&mut rt, names[0]);
+    for name in names {
+        press_role(&mut rt, "treeitem", name);
+        wait_for(&mut rt, &format!("source-{name}"));
+    }
+    let mut measure = |width| {
+        rt.set_viewport((width, 690.), 1.);
+        rt.frame(0.);
+        rt.frame(0.5);
+        let elements = rt.elements();
+        let rect = |key| {
+            elements
+                .iter()
+                .find(|e| e.key.as_deref() == Some(key))
+                .unwrap()
+                .target
+        };
+        let short = rect("t-a.rs");
+        let long = rect("t-project-configuration-schema.json");
+        let strip = rect("file-tabs");
+        let max = rt.scroll_max_f64("file-tabs-scroll").unwrap().0;
+        let (x, _) = rt.find("t-response.txt").unwrap();
+        let half = rect("t-response.txt")[2] / 2.;
+        assert!(x - half >= strip[0] - 1. && x + half <= strip[0] + strip[2] + 1.);
+        (short[2], long[2], max)
+    };
+    let wide = measure(2100.);
+    let medium = measure(1450.);
+    let narrow = measure(1020.);
+    assert!(wide.1 > wide.0);
+    assert!(medium.1 < wide.1 && medium.1 > medium.0);
+    assert_eq!(medium.2, 0.);
+    assert!(narrow.2 > 0.);
+    assert_eq!(narrow.0, narrow.1);
+}
+
+#[test]
 fn dragging_a_tab_keeps_its_file_active_and_close_follows_the_new_order() {
     let root = tempfile::tempdir().unwrap();
     let names = ["first.rs", "second.rs", "third.rs"];

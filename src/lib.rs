@@ -48,6 +48,10 @@ use std::io;
 pub use transcript::images::viewer::ImagePreviewLabels;
 pub use typography::Typography;
 
+/// Notices for Rune's bundled fonts. Hosts replacing the Settings menu can
+/// include this text in their own third-party notices.
+pub const FONT_LICENSES: &str = include_str!("../assets/font-licenses.txt");
+
 /// Application-defined tool presentations, indexed by the host's tool names.
 pub type ToolPresentations =
     std::collections::BTreeMap<&'static str, Box<dyn roomkit_tui::render::ToolRenderer>>;

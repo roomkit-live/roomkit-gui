@@ -5,6 +5,12 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- File tabs fit their titles, shrink as the pane narrows and scroll when they reach their minimum width. Resizing keeps the active tab in view.
+
+- Long Markdown replies and tables render the visible portion plus nearby blocks as they stream. Scrolling up pauses automatic following.
+
+- Upgrade Rune to `5accbbc`. Hosts must include the new `wgpu` override among the [six workspace patches](docs/rune.md). **Settings → Font licenses** shows the notices for Inter and IBM Plex Mono. Custom navigation can use `roomkit_gui::FONT_LICENSES`.
+
 - Linux hosts can enable the `x11` feature on `roomkit-gui` to support X11 alongside Wayland without declaring Rune directly. The workspace still needs the [platform patches](docs/rune.md).
 
 - Long labels in a panel's details, such as environment variable names, no longer run into their values. Their column widens, or the section stacks each label above its value.
@@ -23,7 +29,7 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 - Conversation thumbnails follow each photo’s aspect ratio. Open one to inspect it in a modal and save the full stored PNG through the native file picker. Hosts can translate the viewer with `Workspace::with_image_preview_labels`.
 
-- Update Rune to `ea50a8f`. Desktop hosts must align their Rune dependencies and five platform patches, remove the four AccessKit overrides and migrate `on_press_tx` handlers. See the [upgrade notes](docs/rune.md). On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key.
+- Hosts upgrading from before Rune `ea50a8f` should remove the four AccessKit overrides and migrate `on_press_tx` handlers. See the [upgrade notes](docs/rune.md). On macOS, clicking to move the cursor finishes the current text composition, including an accent entered with a dead key.
 
 - Hosts can select their desktop icon and add a native image file picker to the message composer. JPEGs are converted to the protocol’s bounded PNG format.
 

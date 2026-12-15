@@ -89,5 +89,18 @@ pub(super) fn menu(s: &State, snap: &Snapshot, compact: bool, k: &Kit, layer: &m
     menu_kit.ty.ui_compact = navigation_label();
     menu_kit.ty.small_medium = caption_font();
     menu_kit.c.text_faint = *MUTED;
-    menu.item(layout::menu_item(s)).build(&menu_kit, layer)
+    let licenses = MenuItem::new("Font licenses")
+        .icon(&rune_kit::glyphs::INFO)
+        .disabled(s.navigation_locked())
+        .on_select_tx(|s: &mut State, tx| {
+            s.rail.close_menu();
+            if !s.navigation_locked() {
+                s.leave_dialog();
+                s.page = Page::FontLicenses;
+                tx.focus_when_shown("close-font-licenses", false);
+            }
+        });
+    menu.item(layout::menu_item(s))
+        .item(licenses)
+        .build(&menu_kit, layer)
 }

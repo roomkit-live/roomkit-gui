@@ -19,6 +19,7 @@ pub(crate) enum Page {
     History,
     Modes,
     ReplySettings,
+    FontLicenses,
 }
 
 pub(crate) struct State {
