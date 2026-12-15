@@ -115,13 +115,13 @@ revisions so that your host and the window use the same Rust types.
 
 ```toml
 [dependencies]
-roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "eeaf325ce46bbc533912eb3a49ebb5669cac5356" }
+roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "6546ebc2778e8ed57af09cf744678b274821d5cb" }
 roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36" }
 ```
 
 Copy the `[patch.crates-io]` section from the GUI manifest at the chosen
 revision into your application's **workspace root**. Cargo reads those
-overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/eeaf325ce46bbc533912eb3a49ebb5669cac5356/Cargo.toml)
+overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/6546ebc2778e8ed57af09cf744678b274821d5cb/Cargo.toml)
 
 The example uses six platform and rendering patches. See the [Rune upgrade
 notes](docs/rune.md) for the lockfile update and font notices.
