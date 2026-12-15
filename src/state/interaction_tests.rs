@@ -4,6 +4,7 @@ mod library;
 mod photo;
 mod providers;
 mod settings;
+mod tabs;
 
 use super::State;
 use roomkit_tui::protocol::{
@@ -1911,4 +1912,48 @@ fn workspace_typography_follows_text_roles_across_history_and_chat() {
     assert_font(&rt, "Test room", fonts.title);
     assert_font(&rt, "Sample reply", fonts.body);
     assert_font(&rt, "Draft text", fonts.body);
+}
+
+#[test]
+fn permission_scope_and_choices_stay_visible_while_reviewing_a_long_action() {
+    use roomkit_tui::protocol::Decision;
+    let mut snap = Snapshot::new("room", "Review", Actor::new("agent", "Agent"));
+    snap.active_run = Some("run".into());
+    let (mut s, host) = state(snap);
+    let detail = format!("This writes a file.\n\n{}\nlast line", "line\n".repeat(100));
+    s.apply(Event::PermissionRequested {
+        conversation: "room".into(),
+        permission: Permission::new("permit", "agent", "run", "Write a note", detail.clone()),
+    });
+    let mut rt = Runtime::new(s, crate::view::window, (480., 580.), Env::new(true, 1.));
+    rt.set_system_reduced_motion(true);
+    rt.frame(0.);
+    press_label(&mut rt, "Allow once");
+    assert!(host.try_recv().is_err());
+    let key = "sheet-Review this action";
+    let scope = rt.find("permission-scope").unwrap();
+    assert!(scope.1 < 580.);
+    assert!(rt.scroll_max_f64(key).unwrap().1 > 0.);
+    rt.update(|s, tx| {
+        s.armed = true;
+        tx.scroll_to_bottom(key);
+    });
+    rt.frame(0.);
+    rt.frame(0.5);
+    assert_eq!(rt.find("permission-scope"), Some(scope));
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.text.as_deref() == Some(detail.as_str()))
+    );
+    press_label(&mut rt, "Allow once");
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        Command::Decide {
+            permission: "permit".into(),
+            decision: Decision::Allow
+        }
+    );
+    press_label(&mut rt, "Deny");
+    assert!(host.try_recv().is_err());
 }

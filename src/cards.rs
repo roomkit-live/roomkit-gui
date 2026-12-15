@@ -370,7 +370,7 @@ fn permission(s: &State, p: &Permission, k: &Kit) -> El {
         s.shown.set(Some(Instant::now()));
     }
     let mut card = panel()
-        .child(body(literal(&p.title)))
+        .child(body(literal(&p.title)).wrap_anywhere())
         .child(caption(format!(
             "Requested by {}",
             literal(s.session.actor_name(&p.actor))
@@ -379,7 +379,7 @@ fn permission(s: &State, p: &Permission, k: &Kit) -> El {
         card = card.child(body(format!("Conversation · {}", literal(origin.as_str()))));
     }
     if let Some(summary) = &p.summary {
-        card = card.child(body(literal(summary)));
+        card = card.child(body(literal(summary)).wrap_anywhere());
     }
     let mut actions = row().gap(10.0).flex_wrap();
     if s.session.open_permission_room().is_some() {
@@ -401,7 +401,7 @@ fn permission(s: &State, p: &Permission, k: &Kit) -> El {
             .disabled(!s.approve_ready(&p.id)),
         );
     }
-    for (label, decision) in [("Deny", Decision::Deny), ("Allow", Decision::Allow)] {
+    for (label, decision) in [("Deny", Decision::Deny), ("Allow once", Decision::Allow)] {
         let id = p.id.clone();
         actions = actions.child(
             button(
@@ -419,12 +419,25 @@ fn permission(s: &State, p: &Permission, k: &Kit) -> El {
             .disabled(!s.approve_ready(&p.id)),
         );
     }
-    sheet(
-        "Permission requested",
-        None,
-        card.child(body(literal(&p.detail))),
-        actions,
-    )
+    let content = col().gap(14.).child(card).child(
+        body(literal(&p.detail))
+            .wrap_anywhere()
+            .key("permission-detail"),
+    );
+    // Keep the scope with the buttons even when a long diff is scrolled.
+    let footer = col()
+        .min_w(0.)
+        .w_full()
+        .gap(8.)
+        .child(
+            body("Allow once covers only this request. Changes it makes can last.")
+                .key("permission-scope"),
+        )
+        .child(caption(
+            "Deny skips this action. The agent may need another way to continue.",
+        ))
+        .child(actions);
+    sheet("Review this action", None, content, footer)
 }
 
 #[cfg(test)]

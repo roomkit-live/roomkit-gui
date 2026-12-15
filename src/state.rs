@@ -182,6 +182,12 @@ impl State {
                 .snapshot()
                 .filter(|snap| snap.commands.iter().any(|c| c.name == "resume"));
             changed |= history.poll(room);
+            if let Some(snap) = room
+                && room_before.as_ref() != Some(&snap.conversation)
+                && history.tabs.is_some()
+            {
+                crate::history::tabs::reveal(tx, &snap.conversation);
+            }
         }
         changed |= self.files.as_mut().is_some_and(|files| files.poll(tx));
         changed |= self.previews.as_ref().is_some_and(|p| p.changed());
@@ -243,6 +249,9 @@ impl State {
             && history.switching == Some(*request)
         {
             history.switching = None;
+            if let Some(tabs) = &mut history.tabs {
+                tabs.cancel_close();
+            }
         }
         let clear_draft = match &event {
             Event::Reply { request, error }
@@ -260,6 +269,9 @@ impl State {
             // A fresh attachment supersedes all outstanding connection-local requests.
             self.submitted = None;
             if let Some(history) = &mut self.history {
+                if let Some(tabs) = &mut history.tabs {
+                    tabs.confirm(&snap.conversation);
+                }
                 history.switching = None;
             }
         }
@@ -316,6 +328,24 @@ impl State {
         if let Some(previews) = &mut self.previews {
             previews.clear();
         }
+        let position = self
+            .history
+            .as_mut()
+            .and_then(|h| h.tabs.as_mut())
+            .and_then(|tabs| {
+                if let Some(id) = &previous {
+                    tabs.remember(
+                        id,
+                        self.visible_items,
+                        (!self.timeline_at_bottom).then(|| self.timeline_offset.get()),
+                    );
+                }
+                tabs.position(&room)
+            });
+        let (visible, offset) = position.unwrap_or((64, None));
+        self.visible_items = visible;
+        self.timeline_at_bottom = offset.is_none();
+        self.timeline_offset = std::rc::Rc::new(Cell::new(offset.unwrap_or_default()));
         if let Some(previous) = previous
             && !self.edit.text.is_empty()
         {
@@ -332,9 +362,6 @@ impl State {
         self.submitted = None;
 
         self.library_after_save = None;
-        self.visible_items = 64;
-        self.timeline_at_bottom = true;
-        self.timeline_offset = Default::default();
         self.permission = None;
     }
 
@@ -374,6 +401,7 @@ impl State {
     pub fn can_switch(&self) -> bool {
         !self.navigation_locked()
             && !self.working()
+            && crate::voice::status(self).is_none()
             && self.history.as_ref().is_some_and(|h| h.switching.is_none())
     }
 

@@ -5,6 +5,10 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Hosts can enable `Workspace::with_conversation_tabs()` to keep visited conversations above the chat. Switch between idle conversations, reorder tabs by dragging and close a tab without deleting its history. The GUI restores each text draft and reading position when the host confirms a switch.
+
+- Permission reviews now explain what **Deny** and **Allow once** mean. The scope stays next to the controls when scrolling through the full action.
+
 - File tabs fit their titles, shrink as the pane narrows and scroll when they reach their minimum width. Resizing keeps the active tab in view.
 
 - Long Markdown replies and tables render the visible portion plus nearby blocks as they stream. Scrolling up pauses automatic following.

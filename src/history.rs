@@ -1,6 +1,7 @@
 //! Project-owned history with a read-only catalogue and host-confirmed navigation.
 mod list;
 pub(crate) mod rename;
+pub(crate) mod tabs;
 pub(crate) use list::{list, offered};
 pub use rename::HistoryRename;
 
@@ -68,6 +69,7 @@ pub(crate) struct History {
     error: Option<String>,
     title: String,
     pub switching: Option<RequestId>,
+    pub tabs: Option<tabs::Tabs>,
     /// What the list says when the host stops answering.
     pub unavailable: &'static str,
 }
@@ -83,6 +85,7 @@ impl History {
             error: None,
             title: String::new(),
             switching: None,
+            tabs: None,
             unavailable: crate::HistoryListLabels::default().unavailable,
         }
     }
@@ -117,6 +120,9 @@ impl History {
                 self.entries.insert(0, Choice::new(id, name));
             }
             self.title.clone_from(&snap.title);
+            if let Some(tabs) = &mut self.tabs {
+                tabs.visit(&snap.conversation);
+            }
             changed = true;
         }
         let Some((requested, rx)) = &self.pending else {
@@ -161,6 +167,9 @@ impl History {
                 .filter(|c| known.contains_key(c.value.as_str()))
                 .cloned(),
         );
+        if let Some(tabs) = &mut self.tabs {
+            tabs.retain(&self.entries);
+        }
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -169,6 +178,9 @@ impl History {
 
     pub fn removed(&mut self, id: &str) {
         self.entries.retain(|c| c.value != id);
+        if let Some(tabs) = &mut self.tabs {
+            tabs.remove(id);
+        }
         self.pending = None;
         self.refresh();
     }

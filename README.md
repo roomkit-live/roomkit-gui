@@ -41,6 +41,20 @@ and typed drafts share the composer. Played replies carry a waveform in the conv
 | Inspect a session | **Details** shows model settings, measured context usage and actions supplied by the host. It opens beside a started conversation in a wide window and can be opened full-width in a narrow one. |
 | Answer a permission request | The prompt shows the requester and proposed arguments. **Open conversation** lets you inspect a delegated request at its source. **Allow** and **Deny** apply to the displayed request. |
 
+## Conversation tabs
+
+With tabs enabled, selecting a conversation in the sidebar opens it above the chat.
+Use **+** to request a new conversation. Drag tabs to reorder them. **×** closes
+the tab and leaves the conversation in history. The last tab stays open.
+Switching waits for the host to confirm the selected conversation. Each tab
+keeps its text draft and reading position. Finish the current run, voice call
+or pending decision before switching. Open tabs last until the window closes.
+
+A permission review shows the exact action supplied by the host. **Allow once**
+applies only to this request. Its effects may persist, for example if the action
+writes a file. **Deny** skips this action. Both options remain visible as you
+scroll through the details.
+
 ## Project files
 
 Try the [standalone example](examples/files.rs) without an agent or credentials.
@@ -136,6 +150,7 @@ release the conversation. Choose the entry point for the controls you supply.
 | --- | --- |
 | `run` | A connected conversation, session observer and optional tool presentations supplied in the renderer map. |
 | `run_with_history` | Adds a searchable catalogue supplied by a nonblocking history loader. Selecting an entry requests `resume`. |
+| `Workspace::with_conversation_tabs` | Requires a history loader and a host that accepts conversation IDs as `resume` arguments. Only one conversation is attached at a time. The plus button uses `new` when offered. |
 | `run_with_workspace` | Also accepts a host callback for confirmed deletion. The host checks access and removes the data. |
 | `Workspace::with_choice_roles` | Lets the host distinguish existing profiles, creation, selection and deletion in catalogues. Other choices use the standard picker. |
 

@@ -98,6 +98,7 @@ pub fn run_with_workspace(
 pub struct Workspace {
     app_icon: Option<&'static [u8]>,
     history: Option<HistoryLoader>,
+    conversation_tabs: bool,
     remove: Option<HistoryRemoval>,
     rename: Option<HistoryRename>,
     history_labels: HistoryActionLabels,
@@ -279,6 +280,15 @@ impl Workspace {
         self
     }
 
+    /// Show a tab above the conversation for each visited history entry.
+    /// Requires a history loader and a host offering `resume` by conversation ID.
+    /// Only the selected conversation is attached. Closing a tab leaves its
+    /// history intact. Open tabs live for the lifetime of the window.
+    pub fn with_conversation_tabs(mut self) -> Self {
+        self.conversation_tabs = true;
+        self
+    }
+
     /// Supply the sidebar and its preferred width. Narrow windows use an icon rail.
     pub fn with_sidebar(mut self, width: f32, render: fn(SidebarView<'_>) -> rune::El) -> Self {
         self.presentation.sidebar = Some(presentation::Sidebar {
@@ -396,6 +406,7 @@ impl Workspace {
                 s.history = self.history.map(history::History::new);
                 if let Some(history) = &mut s.history {
                     history.unavailable = self.labels.history.unavailable;
+                    history.tabs = self.conversation_tabs.then(Default::default);
                 }
                 s.presentation = self.presentation;
                 s.folder_field = self.folder_field;

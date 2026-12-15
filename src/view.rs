@@ -208,6 +208,11 @@ fn draw_window(s: &State, cx: &mut Cx<State>) -> El {
     let host_welcome =
         welcome && !modal && snap.setup_action().is_none() && s.presentation.welcome.is_some();
     let main = col().grow(1.0).min_w(0.0).h_full();
+    let main = if !modal && let Some(tabs) = crate::history::tabs::strip(s, snap, center_width, k) {
+        main.child(tabs)
+    } else {
+        main
+    };
     let main = if (configuring || show_history || host_welcome) && crate::voice::status(s).is_none()
     {
         main
