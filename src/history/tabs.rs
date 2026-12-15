@@ -4,7 +4,7 @@ use crate::{navigation, state::State, theme::*, view::invoke};
 use roomkit_tui::protocol::{Choice, ConversationId, Snapshot};
 use rune::{El, Tx, row};
 use rune_kit::{
-    IconButton, IconButtonVariant, Kit, glyphs,
+    ControlSize, IconButton, IconButtonVariant, Kit, glyphs,
     shell::{TabDragState, TabItem, TabOrientation, TabOverflow, TabStrip},
 };
 
@@ -128,7 +128,6 @@ pub(crate) fn strip(s: &State, snap: &Snapshot, width: f32, k: &Kit) -> Option<E
         return None;
     }
     let can_switch = s.can_switch();
-    let new = snap.commands.iter().any(|cmd| cmd.name == "new");
     let items = tabs.open.iter().map(|t| {
         let id = t.room.as_str();
         let title = history
@@ -143,14 +142,28 @@ pub(crate) fn strip(s: &State, snap: &Snapshot, width: f32, k: &Kit) -> Option<E
             .help(format!("{title}\n{id}"))
             .closable(can_switch && tabs.open.len() > 1)
     });
-    let active = snap.conversation.clone();
-    let selected = active.clone();
-    let closed = active.clone();
-    let strip = TabStrip::new(STRIP, TabOrientation::Horizontal)
+    let selected = snap.conversation.clone();
+    let closed = selected.clone();
+    let mut strip = TabStrip::new(STRIP, TabOrientation::Horizontal);
+    if snap.commands.iter().any(|cmd| cmd.name == "new") {
+        let active = selected.clone();
+        strip = strip.trailing_action(
+            IconButton::new(&glyphs::PLUS)
+                .control_size(ControlSize::Large)
+                .variant(IconButtonVariant::GhostMuted)
+                .label("New conversation tab")
+                .help("New conversation")
+                .on_press(move |s: &mut State| navigation::open_host_page(s, &active, "new"))
+                .build(k)
+                .disabled(!can_switch)
+                .key("new-conversation-tab"),
+        );
+    }
+    let strip = strip
         .label("Open conversations")
         .tabs(items)
-        .active(Some(format!("chat-{}", active.as_str()).as_str()))
-        .viewport_width(Some((width - if new { 56. } else { 16. }).max(0.)))
+        .active(Some(&format!("chat-{}", snap.conversation.as_str())))
+        .viewport_width(Some((width - 16.).max(0.)))
         .overflow(TabOverflow::ShrinkThenScroll {
             min_width: 112.,
             max_width: 244.,
@@ -192,28 +205,15 @@ pub(crate) fn strip(s: &State, snap: &Snapshot, width: f32, k: &Kit) -> Option<E
             }
             tx.live_only();
         });
-    let mut bar = row()
+    let bar = row()
         .key("conversation-bar")
         .w_full()
         .min_w(0.)
         .px(8.)
         .py(7.)
         .center_y()
-        .gap(6.)
         .fill(*RAIL)
         .border_sides([0., 0., 1., 0.], *LINE)
-        .child(strip.min_w(0.).grow(1.));
-    if new {
-        bar = bar.child(
-            IconButton::new(&glyphs::PLUS)
-                .variant(IconButtonVariant::GhostMuted)
-                .label("New conversation tab")
-                .help("New conversation")
-                .on_press(move |s: &mut State| navigation::open_host_page(s, &active, "new"))
-                .build(k)
-                .disabled(!can_switch)
-                .key("new-conversation-tab"),
-        );
-    }
+        .child(strip);
     Some(bar)
 }

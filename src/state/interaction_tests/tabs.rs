@@ -177,3 +177,38 @@ fn dragging_a_background_conversation_keeps_the_current_room_attached() {
     rt.frame(0.);
     assert!(rt.find("t-chat-alpha").is_none());
 }
+
+#[test]
+fn new_tab_follows_the_last_conversation_and_stays_outside_the_scroll_area() {
+    let (mut rt, host) = window();
+    let bounds = |rt: &Runtime<State>, key: &str| {
+        rt.elements()
+            .iter()
+            .find(|e| !e.exiting && e.key.as_deref() == Some(key))
+            .unwrap()
+            .target
+    };
+    let plus = "new-conversation-tab";
+    let assert_adjacent = |rt: &Runtime<State>, tab: &str| {
+        let [x, _, width, _] = bounds(rt, tab);
+        let gap = bounds(rt, plus)[0] - (x + width);
+        assert!((0.0..=10.).contains(&gap), "gap after {tab} was {gap}");
+    };
+    assert_adjacent(&rt, "t-chat-alpha");
+    attach(&mut rt, "beta");
+    assert_adjacent(&rt, "t-chat-beta");
+
+    rt.set_viewport((270., 540.), 1.);
+    rt.frame(0.);
+    rt.frame(0.5);
+    let scroll = "conversation-tabs-scroll";
+    assert!(rt.scroll_offset_f64(scroll).unwrap().0 > 0.);
+    let [left, _, visible, _] = bounds(&rt, scroll);
+    let [x, _, width, _] = bounds(&rt, plus);
+    assert!(x >= left + visible && x + width <= 270.);
+    rt.click(plus);
+    assert_eq!(
+        host.try_recv().unwrap().command,
+        crate::view::invoke("new", "")
+    );
+}
