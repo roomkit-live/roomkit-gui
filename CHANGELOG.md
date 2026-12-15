@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- The mode chooser marks the current choice and uses the same icons as the toolbar. It keeps **Close** visible while the options scroll.
+- The reply area separates activity, elapsed time and **Interrupt**. Hosts that construct every field of `StatusLabels` should provide `stopping` for the pending stop request.
 - Agent questions distinguish single and multiple choices and accept written answers. A compact card keeps the buttons visible on small screens.
 - Hosts can use `Workspace::with_permission_review` to show the agent’s reason, impact, reply deadline and exact operation in separate sections.
 - Hosts that provide a file explorer can start on **Menu** with `Workspace::with_menu_on_startup()`.

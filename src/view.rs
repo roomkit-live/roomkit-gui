@@ -1,6 +1,6 @@
 use crate::{
     cards,
-    composer::{composer, mode_menu},
+    composer::{footer, mode_menu},
     navigation,
     state::{Page, State},
     theme::*,
@@ -460,121 +460,14 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
                 .key("back-to-bottom"),
         );
     }
-    area = area.child(activity_status(s, snap, k));
     area.child(
         col()
             .w_full()
             .max_w(MAX_WIDTH)
             .px(INSET)
-            .py(10.0)
-            .child(composer(s, snap, k, width.min(MAX_WIDTH) - 2.0 * INSET)),
+            .py(10.)
+            .child(footer(s, snap, k, width.min(MAX_WIDTH) - 2. * INSET)),
     )
-}
-
-fn elapsed(seconds: u64) -> String {
-    match seconds {
-        s @ 3600.. => format!("{}h {:02}m {:02}s", s / 3600, s / 60 % 60, s % 60),
-        s @ 60.. => format!("{}m {:02}s", s / 60, s % 60),
-        s => format!("{s}s"),
-    }
-}
-
-fn active_status(s: &State, snap: &Snapshot) -> String {
-    use roomkit_tui::ThoughtState;
-    use roomkit_tui::protocol::{Item, ToolState};
-
-    let words = &s.labels.status;
-    let Some(run) = s.session.active_run() else {
-        return words.waiting_for_host.into();
-    };
-    for item in snap.items.iter().rev() {
-        match item {
-            Item::Tool {
-                run: owner, call, ..
-            } if owner == run => match call.state {
-                ToolState::Running => return (words.running)(&call.name),
-                ToolState::Pending => return (words.waiting_to_run)(&call.name),
-                _ => (),
-            },
-            Item::Thinking(t)
-                if &t.run == run
-                    && !t.text.trim().is_empty()
-                    && matches!(
-                        s.session.thought_state(t, s.epoch.elapsed()),
-                        ThoughtState::Open(_)
-                    ) =>
-            {
-                return words.receiving_reasoning.into();
-            }
-            Item::Message(m) if s.session.is_message_streaming(m) && !m.text.trim().is_empty() => {
-                return words.receiving_response.into();
-            }
-            _ => (),
-        }
-    }
-    words.waiting_for_output.into()
-}
-
-fn activity_status(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    use roomkit_tui::protocol::RunOutcome;
-    let mut bar = row()
-        .w_full()
-        .max_w(860.0)
-        .px(20.0)
-        .gap(8.0)
-        .center_y()
-        .role("status");
-    let label = if s.working() {
-        bar = bar.child(rune_kit::Spinner::new().size(14.0).color(*LIGHT).build(k));
-        Some(active_status(s, snap))
-    } else {
-        let words = &s.labels.status;
-        s.session
-            .execution_outcome()
-            .map(|outcome| match outcome {
-                RunOutcome::Completed => words.completed,
-                RunOutcome::Failed if s.session.run_exceeded_context() => words.context_exceeded,
-                RunOutcome::Failed => s
-                    .session
-                    .run_stop_reason()
-                    .map_or(words.failed, words.stop_reason),
-                RunOutcome::Interrupted => words.interrupted,
-                _ => words.finished,
-            })
-            .map(str::to_owned)
-    };
-    if let Some(label) = label {
-        let status = match s.working_seconds {
-            Some(seconds) if !s.working() || s.session.active_run().is_some() => {
-                format!("{label} · {}", elapsed(seconds))
-            }
-            None if s.session.active_run().is_some() => {
-                format!("{label} · {}", s.labels.status.elapsed_unknown)
-            }
-            _ => label.to_owned(),
-        };
-        bar = bar.child(caption(status));
-    }
-    if let Some(background) = s
-        .session
-        .background()
-        .filter(|b| !matches!(b.command.as_str(), "voice" | "downloads"))
-    {
-        let action = s.session.background_command();
-        bar = bar.child(
-            Button::new(&background.label)
-                .variant(ButtonVariant::Ghost)
-                .on_press(move |s: &mut State| {
-                    if let Some(command) = &action
-                        && s.session.background_command().as_ref() == Some(command)
-                    {
-                        s.send(command.clone());
-                    }
-                })
-                .build(k),
-        );
-    }
-    crate::composer::work_actions(bar.flex_wrap(), s, snap, k)
 }
 
 /// The title, filter and actions stay visible while the body scrolls.

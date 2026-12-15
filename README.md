@@ -18,7 +18,10 @@ desktop edition and uses the same conversation history in the terminal.
 In a conversation, the reply field grows from one to six lines with the draft,
 then scrolls. The reply toolbar groups conversation settings on the left and
 voice controls on the right. The toolbar stays on one line with the AI reminder in the center.
-The welcome and reply toolbars share the same colors for mode, agent and model.
+The welcome screen and reply toolbar show a matching icon and color for each
+standard mode. Click the mode to compare the host's descriptions. **Current**
+marks the confirmed choice. Select another mode to request a switch, or press
+Esc to close the card.
 On both toolbars, the gauge shows the reasoning effort on hover and opens the host's effort picker when available. In a narrow window, **Conversation settings**
 groups the mode, agent, model and effort controls. When the host offers `/voice`, the waveform starts a call and
 the chevron opens voice settings. Ctrl+G starts or ends a call. Five small bars
@@ -28,7 +31,7 @@ and typed drafts share the composer. Played replies carry a waveform in the conv
 | Task | How it works |
 | --- | --- |
 | Start a conversation | The welcome screen shows the host's setup action or a centered composer. Enter sends, Shift+Enter adds a line, and pasting an image attaches it when the host accepts images. |
-| Follow a run | Agent replies stream directly into the transcript. Your messages appear in boxes. Reasoning streams in italics and folds to its duration when finished. Click to expand it. The working indicator shows elapsed time and the final outcome. Scrolling up reveals **Back to bottom**. Consecutive tool calls from one actor and run share an expandable row with their intention, outcome and output. |
+| Follow a run | Agent replies stream directly into the transcript. Your messages appear in boxes. Reasoning streams in italics and folds to its duration when finished. Click to expand it. The activity row shows the current step, elapsed time and final outcome. **Interrupt** requests a stop and keeps the draft. Scrolling up reveals **Back to bottom**. Consecutive tool calls from one actor and run share an expandable row with their intention, outcome and output. |
 | Steer an active turn | Enter hands a message to the running agent at its next step. **Send now** interrupts the work and starts answering the draft. **Answer now** does the same for a message already handed to the agent. |
 | Contact a session or executor | Type `@` at the start of a draft, filter by name and click a recipient or press Enter or Tab. The host opens the message or task form, or switches to the selected running task. |
 | Edit a message | Type `/` to complete commands and arguments. Up and Down recall earlier inputs at the edges of a draft. Images show their dimensions and typing a shell prefix shows its action before submission. |

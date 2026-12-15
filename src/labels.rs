@@ -170,6 +170,8 @@ pub struct StatusLabels {
     pub waiting_for_output: &'static str,
     /// After a run without a known duration.
     pub elapsed_unknown: &'static str,
+    /// An interrupt has been sent and the host has not yet confirmed the outcome.
+    pub stopping: &'static str,
     /// The last run completed.
     pub completed: &'static str,
     /// The last run failed.
@@ -212,13 +214,14 @@ impl Default for StatusLabels {
             close_warning: "Closing stops active work and discards unsent input.",
             keep_open: "Keep open",
             close_window: "Close window",
-            waiting_for_host: "Waiting for the host…",
+            waiting_for_host: "Waiting for the host",
             running: |tool| format!("Running {tool}"),
             waiting_to_run: |tool| format!("Waiting to run {tool}"),
-            receiving_reasoning: "Receiving reasoning…",
-            receiving_response: "Receiving a response…",
-            waiting_for_output: "Waiting for agent output…",
+            receiving_reasoning: "Receiving reasoning",
+            receiving_response: "Receiving a response",
+            waiting_for_output: "Waiting for the agent",
             elapsed_unknown: "elapsed unknown",
+            stopping: "Stopping…",
             completed: "Execution completed",
             failed: "Execution failed",
             context_exceeded: "Context limit exceeded",

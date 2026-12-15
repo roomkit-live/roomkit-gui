@@ -1,4 +1,5 @@
 mod agents;
+mod composer;
 mod decisions;
 mod files;
 mod library;
@@ -327,6 +328,8 @@ fn reply_toolbar_centers_the_note_and_keeps_voice_and_settings_apart() {
                     "Model · Ornith-1.5-35B · Q8_0",
                     "Effort · 2048 tokens",
                 ]
+            } else if width == 700. {
+                &["Mode · Ask", "Conversation settings"]
             } else {
                 &["Conversation settings"]
             };
@@ -1647,18 +1650,18 @@ fn activity_waits_for_observed_output_and_tool_execution() {
             "{expected}"
         );
     };
-    check(&mut rt, "Waiting for agent output…");
+    check(&mut rt, "Waiting for the agent");
     rt.state.apply(Event::ThinkingDelta {
         conversation: "room".into(),
         actor: "agent".into(),
         run: "turn".into(),
         text: "Checking".into(),
     });
-    check(&mut rt, "Receiving reasoning…");
+    check(&mut rt, "Receiving reasoning");
     for (state, label) in [
         (ToolState::Pending, "Waiting to run read"),
         (ToolState::Running, "Running read"),
-        (ToolState::Succeeded, "Waiting for agent output…"),
+        (ToolState::Succeeded, "Waiting for the agent"),
     ] {
         rt.state.apply(Event::Item {
             conversation: "room".into(),
@@ -1677,7 +1680,7 @@ fn activity_waits_for_observed_output_and_tool_execution() {
         message: "draft".into(),
         text: "Done".into(),
     });
-    check(&mut rt, "Receiving a response…");
+    check(&mut rt, "Receiving a response");
 }
 
 #[test]

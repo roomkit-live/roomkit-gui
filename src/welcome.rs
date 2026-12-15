@@ -79,7 +79,7 @@ pub(super) fn connected_composer(s: &State, snap: &Snapshot, width: f32) -> El {
     } else {
         col()
             .w_full()
-            .child(composer::work_actions(row(), s, snap, &s.kit))
+            .children(composer::work_actions(s, snap, &s.kit))
             .child(editor)
     }
 }

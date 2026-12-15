@@ -58,6 +58,7 @@ macro_rules! swatches {
 
 swatches! {
     AMBER: 0xf9bf68, 0x92480c;
+    ROSE: 0xfda4af, 0xb42342;
     NAVY: 0x0f172a, 0xf9fafb;
     RAIL: 0x111c31, 0xffffff;
     SLATE: 0x1e293b, 0xf1f2f7;
