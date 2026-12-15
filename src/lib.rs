@@ -105,6 +105,7 @@ pub struct Workspace {
     labels: InterfaceLabels,
     presentation: presentation::Presentation,
     file_root: Option<std::path::PathBuf>,
+    menu_on_startup: bool,
     file_actions: bool,
     file_link: Option<files::Link>,
     file_updates: Option<files::Updates>,
@@ -128,6 +129,14 @@ impl Workspace {
     #[must_use]
     pub fn with_file_explorer(mut self, root: impl Into<std::path::PathBuf>) -> Self {
         self.file_root = Some(root.into());
+        self
+    }
+
+    /// Start the sidebar on Menu when a file explorer is configured.
+    /// Users can still select Files or press Cmd/Ctrl+Shift+E.
+    #[must_use]
+    pub fn with_menu_on_startup(mut self) -> Self {
+        self.menu_on_startup = true;
         self
     }
 
@@ -376,7 +385,7 @@ impl Workspace {
 
     /// Run the native window on the main thread.
     pub fn run(
-        self,
+        mut self,
         title: &'static str,
         client: Client,
         observer: SessionObserver,
@@ -386,10 +395,7 @@ impl Workspace {
         let app_icon = include_bytes!("../assets/roomkit-dock.svg").as_slice();
         #[cfg(not(target_os = "macos"))]
         let app_icon = include_bytes!("../assets/roomkit-mark-512.png").as_slice();
-        let files = self
-            .file_root
-            .map(|root| files::Explorer::new(root, self.file_actions))
-            .transpose()?;
+        let files = files::Explorer::from_workspace(&mut self)?;
         rune::set_app_icon(self.app_icon.unwrap_or(app_icon)).map_err(io::Error::other)?;
         run_window(
             title,
@@ -399,10 +405,6 @@ impl Workspace {
             self.presentation.light,
             move |s| {
                 s.files = files;
-                if let Some(explorer) = &mut s.files {
-                    explorer.link = self.file_link;
-                    explorer.updates = self.file_updates;
-                }
                 s.history = self.history.map(history::History::new);
                 if let Some(history) = &mut s.history {
                     history.unavailable = self.labels.history.unavailable;

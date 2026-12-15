@@ -96,6 +96,7 @@ the original line numbers and leaves the file unchanged.
   There is no file watcher.
 
 Hosts enable browsing with `Workspace::with_file_explorer(project_root)`.
+Chain `.with_menu_on_startup()` to start on **Menu** and keep **Files** available.
 Chain `.with_file_actions()` to allow changes on disk. The sidebar switch
 also appears above custom navigation. The window opens
 the supplied directory once at startup and returns an I/O error if it cannot

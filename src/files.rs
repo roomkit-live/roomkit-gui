@@ -80,6 +80,17 @@ fn finish<T>(job: &mut Job<T>) -> Option<io::Result<T>> {
 }
 
 impl Explorer {
+    pub(crate) fn from_workspace(workspace: &mut crate::Workspace) -> io::Result<Option<Self>> {
+        let Some(root) = workspace.file_root.take() else {
+            return Ok(None);
+        };
+        let mut explorer = Self::new(root, workspace.file_actions)?;
+        explorer.show_tree = !workspace.menu_on_startup;
+        explorer.link = workspace.file_link;
+        explorer.updates = workspace.file_updates.take();
+        Ok(Some(explorer))
+    }
+
     pub(crate) fn new(path: PathBuf, writable: bool) -> io::Result<Self> {
         let root = Dir::open_ambient_dir(&path, cap_std::ambient_authority())?;
         let mut explorer = Self {

@@ -37,6 +37,28 @@ fn shortcut(rt: &mut Runtime<State>, c: char, shift: bool) {
 }
 
 #[test]
+fn startup_menu_keeps_the_project_tree_available_on_demand() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("note.txt"), "hello").unwrap();
+    let mut workspace = crate::Workspace::default()
+        .with_file_explorer(root.path())
+        .with_menu_on_startup();
+    let (mut s, host) = state(snapshot());
+    s.files = Explorer::from_workspace(&mut workspace).unwrap();
+    let mut rt = Runtime::new(s, crate::view::window, (1180., 800.), Env::new(true, 1.));
+    rt.frame(0.);
+    assert!(rt.find("navigation-scroll").is_some());
+    assert!(rt.find("project-tree").is_none());
+    assert!(rt.find("composer").is_some());
+    press_role(&mut rt, "radio", "Files");
+    wait_for(&mut rt, "note.txt");
+    shortcut(&mut rt, 'e', true);
+    assert!(rt.find("navigation-scroll").is_some());
+    assert!(rt.find("project-tree").is_none());
+    assert!(host.try_recv().is_err());
+}
+
+#[test]
 fn files_are_opt_in_and_never_displace_a_permission_request() {
     let (s, host) = state(snapshot());
     let mut rt = Runtime::new(s, crate::view::window, (960., 680.), Env::new(true, 1.));
@@ -45,7 +67,8 @@ fn files_are_opt_in_and_never_displace_a_permission_request() {
     assert!(rt.find("Files").is_none());
     assert!(rt.find("project-workspace").is_none());
     let temp = tempfile::tempdir().unwrap();
-    rt.state.files = Some(Explorer::new(temp.path().into(), false).unwrap());
+    let mut workspace = crate::Workspace::default().with_file_explorer(temp.path());
+    rt.state.files = Explorer::from_workspace(&mut workspace).unwrap();
     rt.invalidate();
     rt.frame(0.);
     assert!(rt.find("project-tree").is_some());
