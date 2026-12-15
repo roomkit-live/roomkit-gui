@@ -5,6 +5,10 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Agent questions distinguish single and multiple choices and accept written answers. A compact card keeps the buttons visible on small screens.
+- Hosts can use `Workspace::with_permission_review` to show the agent’s reason, impact, reply deadline and exact operation in separate sections.
+- Hosts that provide a file explorer can start on **Menu** with `Workspace::with_menu_on_startup()`.
+
 - Hosts can enable `Workspace::with_conversation_tabs()` to keep visited conversations above the chat. Switch between idle conversations, reorder tabs by dragging and close a tab without deleting its history. The GUI restores each text draft and reading position when the host confirms a switch.
 
 - Permission reviews now explain what **Deny** and **Allow once** mean. The scope stays next to the controls when scrolling through the full action.

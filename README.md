@@ -39,7 +39,7 @@ and typed drafts share the composer. Played replies carry a waveform in the conv
 | Choose an agent or model | The composer offers the host's mode, agent, model, effort and command controls. **Commands** fills the composer so you can edit before sending. The mode menu describes the available modes and sends your choice to the host. |
 | Manage profiles | Agent and provider catalogues adapt to the window width. Search existing profiles, add one, or switch catalogues through the **Settings** menu. Forms keep unsaved edits until you save or close them. |
 | Inspect a session | **Details** shows model settings, measured context usage and actions supplied by the host. It opens beside a started conversation in a wide window and can be opened full-width in a narrow one. |
-| Answer a permission request | The prompt shows the requester and proposed arguments. **Open conversation** lets you inspect a delegated request at its source. **Allow** and **Deny** apply to the displayed request. |
+| Answer a permission request | The prompt shows the requester and proposed arguments. **Open conversation** lets you inspect a delegated request at its source. **Allow once** and **Deny** apply to the displayed request. |
 
 ## Conversation tabs
 
@@ -50,10 +50,21 @@ Switching waits for the host to confirm the selected conversation. Each tab
 keeps its text draft and reading position. Finish the current run, voice call
 or pending decision before switching. Open tabs last until the window closes.
 
+## Permissions and questions
+
 A permission review shows the exact action supplied by the host. **Allow once**
 applies only to this request. Its effects may persist, for example if the action
 writes a file. **Deny** skips this action. Both options remain visible as you
 scroll through the details.
+
+Use `Workspace::with_permission_review` to separate the agent’s reason, the
+host’s explanation of the impact and the time limit for a reply. Return the
+complete operation as an unchanged suffix of the detail. Return `None` for
+unknown formats to display the whole request.
+
+For agent questions, pick one option or several as indicated. Type a separate
+answer or add a detail to your choice. **Answer** becomes available when every
+question has a response. **Decline** skips the question.
 
 ## Project files
 
@@ -116,13 +127,13 @@ revisions so that your host and the window use the same Rust types.
 
 ```toml
 [dependencies]
-roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "6546ebc2778e8ed57af09cf744678b274821d5cb" }
+roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "a638c2e67d1ef35ab238dce21bbda2be13c02ffd" }
 roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36" }
 ```
 
 Copy the `[patch.crates-io]` section from the GUI manifest at the chosen
 revision into your application's **workspace root**. Cargo reads those
-overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/6546ebc2778e8ed57af09cf744678b274821d5cb/Cargo.toml)
+overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/a638c2e67d1ef35ab238dce21bbda2be13c02ffd/Cargo.toml)
 
 The example uses six platform and rendering patches. See the [Rune upgrade
 notes](docs/rune.md) for the lockfile update and font notices.
