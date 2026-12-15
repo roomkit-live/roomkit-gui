@@ -18,7 +18,7 @@ From the repository root, run the same checks as CI on Linux and macOS.
 
 ```sh
 cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 ```
 

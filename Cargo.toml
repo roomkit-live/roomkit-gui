@@ -11,6 +11,10 @@ keywords = ["gui", "desktop", "ai", "chat", "roomkit"]
 categories = ["gui"]
 publish = false
 
+[features]
+# Add X11 support alongside Wayland for Linux desktop hosts.
+x11 = ["rune/x11"]
+
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 base64 = "0.23"

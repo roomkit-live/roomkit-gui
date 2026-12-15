@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Linux hosts can enable the `x11` feature on `roomkit-gui` to support X11 alongside Wayland without declaring Rune directly. The workspace still needs the [platform patches](docs/rune.md).
+
 - Long labels in a panel's details, such as environment variable names, no longer run into their values. Their column widens, or the section stacks each label above its value.
 
 - The MCP server form groups environment variables and HTTP headers under their own headings, one field per variable.

@@ -110,6 +110,10 @@ The sample pins above predate Files. For this checkout use the dependency
 versions and five platform patches in [Cargo.toml](Cargo.toml). See the
 [Rune upgrade notes](docs/rune.md) for host changes.
 
+On Linux the default build uses Wayland. To support both Wayland and X11,
+add `features = ["x11"]` to the `roomkit-gui` dependency at a revision that
+includes the feature. The host can omit a direct `rune` dependency.
+
 Create a bounded connection with `roomkit_tui::connection`. Service its
 `Host` endpoint on your application's thread or runtime, publish an initial
 `Event::Snapshot`, and pass the `Client` to the GUI on the main thread.
@@ -177,7 +181,7 @@ cargo doc --locked --no-deps --open
 
 For a RoomKit Code checkout that includes the desktop edition, run `make gui`
 there and launch `./desktop/target/debug/roomkit-code --gui /path/to/project`.
-On Linux the window uses X11 or Wayland and a working graphics driver.
+On Linux the desktop edition supports X11 and Wayland and needs a working graphics driver.
 
 See the [changelog](CHANGELOG.md) for changes, the [contributing guide](CONTRIBUTING.md)
 for local checks, the [security policy](SECURITY.md) for private reports and the

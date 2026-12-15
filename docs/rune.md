@@ -45,8 +45,12 @@ Three upstream changes are particularly useful here.
 1. Use the GUI checkout or a Git revision containing Files. Match the GUI's
    `roomkit-tui` revision so the host and GUI share protocol types.
 2. Copy the five overrides from [Cargo.toml](../Cargo.toml) into the host
-   workspace root. Align any direct Rune dependencies, retaining the host's
-   features such as `x11`. Remove the four old `accesskit_*` overrides.
+   workspace root. For Linux hosts that support X11 alongside Wayland,
+   enable `features = ["x11"]` on `roomkit-gui` and remove any direct
+   `rune` dependency used only for X11. Custom views can import
+   `roomkit_gui::rune` and `roomkit_gui::rune_kit`. Cargo reads the
+   [patches from the workspace root](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html#the-patch-section)
+   even when Rune is a transitive dependency. Remove the four old `accesskit_*` overrides.
    [Rune now includes those adapters directly](https://github.com/anomalyco/rune/pull/4613).
 3. In host-rendered controls, replace [`on_press_tx` with `on_press`](https://github.com/anomalyco/rune/pull/4893).
    A two-argument closure needs an explicit `tx: &mut rune::Tx`. Use
