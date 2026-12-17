@@ -21,7 +21,7 @@ base64 = "0.23"
 cap-std = "4"
 jiff = "0.2"
 tempfile = "3"
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "dadeb1a5d8fac28ced3bbba0c692517da408a5b0" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "54874e7f2373c27fb6f9073380f1b9c6c7cd3eca" }
 # Keep the wgpu presenter on macOS, the GLES fallback on Linux and the
 # software rasterizer used by startup frames and headless pixel tests.
 rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e", default-features = false, features = [
