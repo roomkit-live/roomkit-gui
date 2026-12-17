@@ -122,16 +122,20 @@ fn item(
         .label(label)
         .help(label)
         .focusable(true)
-        .on_press(action)
+        .on_press(move |s: &mut State, tx: &mut Tx| {
+            // Leaving settings restores the workspace header. AT-SPI can
+            // otherwise keep the opening frame’s bounds for the new page.
+            if s.modal() {
+                tx.instant();
+            }
+            action(s, tx);
+        })
 }
 
 pub fn toggle_commands(s: &mut State, tx: &mut Tx) {
     if !s.presentation.navigation.commands || s.navigation_locked() {
         return;
     }
-    // The workspace header changes height here. AT-SPI can otherwise keep
-    // the first animated bounds and place Close over a command row.
-    tx.instant();
     s.leave_dialog();
     s.page = if s.page == Page::Commands {
         Page::Conversation
