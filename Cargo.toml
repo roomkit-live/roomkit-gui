@@ -22,14 +22,14 @@ cap-std = "4"
 jiff = "0.2"
 tempfile = "3"
 roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "508549828faee18ee217f5d4526eb0fe1375e91d" }
-# Keep the wgpu presenter on macOS, the GLES fallback on Linux and the
-# software rasterizer used by startup frames and headless pixel tests.
-rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e", default-features = false, features = [
-    "accessibility", "cpu-boot", "dbus", "embedded-fonts", "gles", "hunspell",
-    "icc", "jpeg", "metal-backend", "native-file-dialog", "png", "svg",
-    "wayland-csd-title", "wgpu-metal-fallback",
+# Enable editing, selection and retained rendering explicitly. Rune Kit
+# supplies the full runtime and virtual lists for the transcript.
+rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "34b6bde9f484065b21a17a328407e989bd1b86b3", default-features = false, features = [
+    "accessibility", "cpu-boot", "dbus", "embedded-fonts", "hunspell", "icc",
+    "jpeg", "layer-effects", "metal-backend", "metal-wgsl-compiler", "native-file-dialog",
+    "partial-damage", "png", "retained-paint", "svg", "text-edit", "wayland-csd-title",
 ] }
-rune-kit = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e", features = ["markdown"] }
+rune-kit = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "34b6bde9f484065b21a17a328407e989bd1b86b3", features = ["markdown"] }
 
 [target.'cfg(any(target_vendor = "apple", target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { version = "1", features = ["fs"] }
@@ -37,12 +37,3 @@ rustix = { version = "1", features = ["fs"] }
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
-
-# Rune requires consumers to use its matching platform and renderer revisions.
-[patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-wgpu = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "5accbbc233d8106f3ce9565ea34665e083d5409e" }

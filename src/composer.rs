@@ -98,7 +98,9 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
             voice: crate::voice::controls(s, snap, k, width < 680.),
         }));
     }
+    // Hints and completions come and go above the focused editor.
     let input = row()
+        .key("composer-input")
         .w_full()
         .min_w(0.)
         .center_y()
@@ -108,6 +110,7 @@ pub(crate) fn composer(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
         .child(send);
     composer.child(input).child(
         reply_toolbar(s, snap, k, width)
+            .key("composer-toolbar")
             .pt(6.)
             .border_sides([1., 0., 0., 0.], *LINE),
     )

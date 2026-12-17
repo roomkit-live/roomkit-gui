@@ -23,6 +23,7 @@ fn fixture(width: f32, interruptible: bool) -> (Runtime<State>, Host) {
     snap.mode = Some(modes());
     snap.can_interrupt = interruptible;
     snap.can_cut_to_send = interruptible;
+    snap.can_steer = interruptible;
     let (mut s, host) = state(snap);
     s.apply(Event::RunStarted {
         conversation: "room".into(),
@@ -198,5 +199,33 @@ fn activity_dots_respect_reduced_motion() {
             rt.frame(1. / 60.);
         }
         assert_eq!(before == scales(&rt), reduced);
+    }
+}
+
+#[test]
+fn steering_hint_preserves_the_focused_editor() {
+    let (mut rt, _host) = fixture(1100., true);
+    rt.update(|_, tx| tx.focus("composer", true));
+    rt.frame(0.);
+    let focused_editor = |rt: &Runtime<State>| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.focused && e.role == "textbox")
+            .expect("message editor should keep focus")
+            .path
+    };
+    let editor = focused_editor(&rt);
+    for draft in ["à vérifier", ""] {
+        rt.state.edit.replace_text(draft);
+        rt.invalidate();
+        rt.frame(0.);
+        let hint = rt.state.labels.composer.steer_hint;
+        assert_eq!(
+            rt.elements()
+                .iter()
+                .any(|e| !e.exiting && e.text.as_deref() == Some(hint)),
+            !draft.is_empty()
+        );
+        assert_eq!(focused_editor(&rt), editor);
     }
 }
