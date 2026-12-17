@@ -1,14 +1,26 @@
 # Rune integration
 
-This checkout updates Rune from [`ea50a8f`](https://github.com/anomalyco/rune/tree/ea50a8f3227a95d7dbbe3b8792b519f5c5bad5b0)
-to [`5accbbc`](https://github.com/anomalyco/rune/tree/5accbbc233d8106f3ce9565ea34665e083d5409e).
+RoomKit GUI pins Rune and Rune Kit together in [Cargo.toml](../Cargo.toml).
+The [upgrade from 5accbbc to 34b6bde](https://github.com/anomalyco/rune/compare/5accbbc233d8106f3ce9565ea34665e083d5409e...34b6bde9f484065b21a17a328407e989bd1b86b3)
+tracks Rune’s default branch, `dev`.
+
+- The macOS window uses [AppKit](https://github.com/anomalyco/rune/pull/7638)
+  and native Metal. Rune fixes [stalls during live resize](https://github.com/anomalyco/rune/pull/7927)
+  and [idle text repaint loops](https://github.com/anomalyco/rune/pull/9444).
+- Linux uses [native Wayland and optional X11](https://github.com/anomalyco/rune/pull/7649)
+  with Vulkan. The old GLES fallback is gone. Keep `cpu-boot` enabled
+  for startup frames and pixel tests.
+- The composer benefits from [IME corrections](https://github.com/anomalyco/rune/pull/8979)
+  and [reuse of unchanged rows on paste](https://github.com/anomalyco/rune/pull/9339).
 
 ## Conversation rendering
 
 The transcript opts into `Markdown::windowed(true)`. For more than 32 top-level
 blocks or more than 32 table body rows, Rune lays out the visible range and a
-buffer on each side. The timeline follows streaming replies while pinned to the
-bottom. Scroll up to read earlier rows and use **Back to bottom** to resume.
+buffer on each side. Rune also [chunks long lists](https://github.com/anomalyco/rune/pull/9274)
+during streaming and [recomputes the visible rows](https://github.com/anomalyco/rune/pull/8665)
+when a sibling changes the viewport. The timeline follows streaming replies
+while pinned to the bottom. Scroll up to read earlier rows and use **Back to bottom** to resume.
 The host still controls voice calls. Rune's optional speech synthesis stays off.
 
 ## What Files uses
@@ -55,16 +67,12 @@ Three upstream changes are particularly useful here.
 
 ## Updating an embedding application
 
-1. Use the GUI checkout or a Git revision containing Files. Match the GUI's
-   `roomkit-tui` revision so the host and GUI share protocol types.
-2. Copy the six overrides from [Cargo.toml](../Cargo.toml) into the host
-   workspace root. For Linux hosts that support X11 alongside Wayland,
-   enable `features = ["x11"]` on `roomkit-gui` and remove any direct
-   `rune` dependency used only for X11. Custom views can import
-   `roomkit_gui::rune` and `roomkit_gui::rune_kit`. Cargo reads the
-   [patches from the workspace root](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html#the-patch-section)
-   even when Rune is a transitive dependency. Remove the four old `accesskit_*` overrides.
-   [Rune now includes those adapters directly](https://github.com/anomalyco/rune/pull/4613).
+1. Match the GUI’s `roomkit-tui` revision so the host and GUI share protocol
+   types. Remove the six Rune overrides for `winit`, `sctk-adwaita`,
+   `parley_engine`, `wgpu`, `wgpu-hal` and `naga` from the host workspace.
+   Older hosts should also remove the four `accesskit_*` overrides.
+2. Enable `features = ["x11"]` on `roomkit-gui` for X11 alongside Wayland.
+   Custom views can import `roomkit_gui::rune` and `roomkit_gui::rune_kit`.
 3. In host-rendered controls, replace [`on_press_tx` with `on_press`](https://github.com/anomalyco/rune/pull/4893).
    A two-argument closure needs an explicit `tx: &mut rune::Tx`. Use
    `rune::TxHandler::any` for a state-independent handler. The
@@ -76,13 +84,10 @@ Three upstream changes are particularly useful here.
    message cannot choose it. Add `.with_file_actions()` only if the user
    may create, rename and delete files in that directory. See the
    [example](../examples/files.rs).
-5. Refresh the host lockfile. The new `wgpu` override joins `wgpu-hal` and
-   `naga`. A lockfile with registry `wgpu` 30.0.2 can leave the patch unused.
-   Run `cargo update -p wgpu --precise 30.0.1` and verify that
-   `cargo tree --locked -p wgpu --depth 0` shows Rune's Git revision.
-   GUI enables the wgpu presenter on macOS, GLES fallback on Linux and
-   `cpu-boot` for software rendering and pixel tests.
-6. The pinned `rune-text` declares `MIT AND OFL-1.1`. The default Settings
+5. Refresh the host lockfile. Verify that `cargo tree --locked -p rune --depth 0`
+   and `cargo tree --locked -p rune-kit --depth 0` show the same Git revision.
+   On macOS, remove any explicit `GpuBackend::Wgpu` selection.
+6. The pinned `rune-text-fonts` declares `MIT AND OFL-1.1`. The default Settings
    menu shows [the font notices](../assets/font-licenses.txt). Hosts with a
    custom sidebar can include `roomkit_gui::FONT_LICENSES` in their notices.
    Run the host's desktop checks and review the [remaining maintenance

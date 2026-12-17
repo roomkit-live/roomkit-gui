@@ -130,16 +130,12 @@ revisions so that your host and the window use the same Rust types.
 
 ```toml
 [dependencies]
-roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "a638c2e67d1ef35ab238dce21bbda2be13c02ffd" }
-roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "9a6f86589b20f12e48fbcf64fd5cff5c5eb77c36" }
+roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "9fa79d9bd861b5057c363fc38c86d9ebd79467a0" }
+roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "508549828faee18ee217f5d4526eb0fe1375e91d" }
 ```
 
-Copy the `[patch.crates-io]` section from the GUI manifest at the chosen
-revision into your application's **workspace root**. Cargo reads those
-overrides from the consuming workspace. [Manifest for the revisions above](https://github.com/roomkit-live/roomkit-gui/blob/a638c2e67d1ef35ab238dce21bbda2be13c02ffd/Cargo.toml)
-
-The example uses six platform and rendering patches. See the [Rune upgrade
-notes](docs/rune.md) for the lockfile update and font notices.
+The revisions above need no workspace patches. If you have an older setup,
+remove the Rune overrides listed in the [upgrade notes](docs/rune.md).
 
 On Linux the default build uses Wayland. To support both Wayland and X11,
 add `features = ["x11"]` to the `roomkit-gui` dependency at a revision that
@@ -213,7 +209,7 @@ cargo doc --locked --no-deps --open
 
 For a RoomKit Code checkout that includes the desktop edition, run `make gui`
 there and launch `./desktop/target/debug/roomkit-code --gui /path/to/project`.
-On Linux the desktop edition supports X11 and Wayland and needs a working graphics driver.
+On Linux the desktop edition supports X11 and Wayland and needs a Vulkan driver.
 
 See the [changelog](CHANGELOG.md) for changes, the [contributing guide](CONTRIBUTING.md)
 for local checks, the [security policy](SECURITY.md) for private reports and the

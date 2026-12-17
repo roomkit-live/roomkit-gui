@@ -21,9 +21,9 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 - Long Markdown replies and tables render the visible portion plus nearby blocks as they stream. Scrolling up pauses automatic following.
 
-- Upgrade Rune to `5accbbc`. Hosts must include the new `wgpu` override among the [six workspace patches](docs/rune.md). **Settings → Font licenses** shows the notices for Inter and IBM Plex Mono. Custom navigation can use `roomkit_gui::FONT_LICENSES`.
+- Rune `34b6bde` uses native Metal on macOS and Vulkan on Linux. Remove the [six Rune workspace patches](docs/rune.md#updating-an-embedding-application). **Settings → Font licenses** shows the notices for Inter and IBM Plex Mono. Custom navigation can use `roomkit_gui::FONT_LICENSES`.
 
-- Linux hosts can enable the `x11` feature on `roomkit-gui` to support X11 alongside Wayland without declaring Rune directly. The workspace still needs the [platform patches](docs/rune.md).
+- Linux hosts can enable the `x11` feature on `roomkit-gui` to support X11 alongside Wayland without declaring Rune directly.
 
 - Long labels in a panel's details, such as environment variable names, no longer run into their values. Their column widens, or the section stacks each label above its value.
 
@@ -79,8 +79,6 @@ RoomKit GUI is currently consumed through pinned Git commits.
 - The macOS Dock icon has an opaque navy background and padding around the RoomKit mark. A partial model response now shows its stop reason in the conversation status.
 
 - The agent editor groups GGUF sampling and thinking controls supplied by the host under **Model → Advanced GGUF settings**.
-
-- The macOS window uses wgpu’s Metal presenter to keep the composer responsive during local inference.
 
 ### Added
 

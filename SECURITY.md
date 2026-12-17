@@ -21,13 +21,7 @@ access, settling permission requests and deleting persistent data.
 
 ## Dependency advisories
 
-The pinned Rune stack uses `ttf-parser` for Wayland title rendering.
 RoomKit TUI uses `syntect`, which depends on the unmaintained
-[`bincode` 1.3.3](https://rustsec.org/advisories/RUSTSEC-2025-0141.html). Native
-D-Bus and accessibility integrations use `zbus_names`, `zvariant` and
-`zvariant_derive` from the zbus 5 stack. These versions carry RustSec
-maintenance advisories. Revisit them when updating Rune.
-[ttf-parser](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) ·
-[zbus_names](https://rustsec.org/advisories/RUSTSEC-2026-0371.html) ·
-[zvariant](https://rustsec.org/advisories/RUSTSEC-2026-0370.html) ·
-[zvariant_derive](https://rustsec.org/advisories/RUSTSEC-2026-0372.html)
+[`bincode` 1.3.3](https://rustsec.org/advisories/RUSTSEC-2025-0141.html).
+The highlighter loads bundled syntax grammars. Revisit this dependency
+when updating RoomKit TUI.

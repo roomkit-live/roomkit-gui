@@ -39,7 +39,7 @@ to that checkout.
   which conversations can be loaded or deleted. Keep the window responsive
   while the host processes a request.
 - Use immutable Git revisions for Rune and RoomKit TUI. When updating Rune,
-  align the platform overrides in [Cargo.toml](Cargo.toml), update
+  align the Rune and Rune Kit revisions in [Cargo.toml](Cargo.toml), update
   `Cargo.lock`, and check the [dependency advisories](SECURITY.md#dependency-advisories).
 
 ## Submitting a change
