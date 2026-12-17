@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- Scroll up to read older messages. The window keeps the current entry in place and counts whole tool groups and spoken turns when paging. Hosts can provide a timeline reader for history preceding the initial snapshot.
+
 - The mode chooser marks the current choice and uses the same icons as the toolbar. It keeps **Close** visible while the options scroll.
 - The reply area separates activity, elapsed time and **Interrupt**. Hosts that construct every field of `StatusLabels` should provide `stopping` for the pending stop request.
 - Agent questions distinguish single and multiple choices and accept written answers. A compact card keeps the buttons visible on small screens.

@@ -1,47 +1,76 @@
 mod activity;
 pub(crate) mod images;
 mod output;
+pub(crate) mod paging;
 mod thinking;
 
 use crate::state::State;
 use crate::theme::*;
-use crate::view::{body, body_font, button, render_markdown};
-use roomkit_tui::protocol::{Decision, Item, Message, Snapshot};
+use crate::view::{body, body_font, render_markdown};
+use roomkit_tui::protocol::{Decision, Item, Message, PermissionDecision, Snapshot, Thinking};
 use rune::{El, TextStyle, col, el, row, text};
 use rune_kit::{Kit, Markdown, MarkdownStyle};
 
-pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
-    let mut list = col();
-    let first = snap.items.len().saturating_sub(s.visible_items);
-    if first > 0 {
-        list = list.child(button(
-            s.labels.status.earlier,
-            |s| s.visible_items = s.visible_items.saturating_add(64),
-            k,
-        ));
-    }
-    let mut items = snap.items[first..].iter().peekable();
+const PAGE: usize = 64;
+
+/// Group before taking a page. Only mounted blocks need widgets or Markdown.
+enum Block<'a> {
+    Message(std::borrow::Cow<'a, Message>),
+    Tools(activity::Group<'a>),
+    Thinking(&'a Thinking),
+    Approval(&'a PermissionDecision),
+}
+
+fn blocks<'a>(s: &State, snap: &'a Snapshot) -> Vec<Block<'a>> {
+    let mut blocks = Vec::new();
+    let mut items = snap.items.iter().peekable();
     while let Some(item) = items.next() {
-        let entry = match item {
+        blocks.push(match item {
             Item::Message(m)
                 if !m.text.trim().is_empty() && !roomkit_tui::render::empty_voice_cut(m) =>
             {
                 let start = snap.items.len() - items.len() - 1;
-                let turn =
-                    roomkit_tui::render::joined_spoken_turn(&snap.items[start..], &s.session);
-                let m = if let Some((ref spoken, count)) = turn {
+                if let Some((spoken, count)) =
+                    roomkit_tui::render::joined_spoken_turn(&snap.items[start..], &s.session)
+                {
                     items.nth(count - 2);
-                    spoken
+                    Block::Message(std::borrow::Cow::Owned(spoken))
                 } else {
-                    m
-                };
-                message(s, snap, m, k).key(format!("msg-{}-{}", m.actor.as_str(), m.id.as_str()))
+                    Block::Message(std::borrow::Cow::Borrowed(m))
+                }
             }
             Item::Tool { actor, run, call } => {
-                activity::Group::collect(actor, run, call, &mut items).view(s, snap, k)
+                Block::Tools(activity::Group::collect(actor, run, call, &mut items))
             }
-            Item::Thinking(t) if !t.text.is_empty() => thinking::block(s, snap, t, k),
-            Item::Approval(a) => {
+            Item::Thinking(t) if !t.text.is_empty() => Block::Thinking(t),
+            Item::Approval(a) => Block::Approval(a),
+            _ => continue,
+        });
+    }
+    blocks
+}
+
+pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit, timeline: &str) -> (El, usize) {
+    let blocks = blocks(s, snap);
+    let tail = blocks.len().saturating_sub(PAGE);
+    let first = s.timeline_start.unwrap_or(tail).min(tail);
+    let mut list = col();
+    if blocks.is_empty() && snap.history_before.is_some() {
+        list = list.child(paging::watch(
+            el().key("empty-timeline").w_full().h(0.).a11y_hidden(),
+            snap,
+            timeline,
+            0,
+        ));
+    }
+    for (i, block) in blocks.into_iter().skip(first).enumerate() {
+        let mut entry = match block {
+            Block::Message(m) => {
+                message(s, snap, &m, k).key(format!("msg-{}-{}", m.actor.as_str(), m.id.as_str()))
+            }
+            Block::Tools(group) => group.view(s, snap, k),
+            Block::Thinking(t) => thinking::block(s, snap, t, k),
+            Block::Approval(a) => {
                 let decision = match a.decision {
                     Decision::Allow => "Allowed",
                     Decision::Deny => "Denied",
@@ -58,11 +87,13 @@ pub(crate) fn transcript(s: &State, snap: &Snapshot, k: &Kit) -> El {
                 ))
                 .key(format!("approval-{}", a.permission.id.as_str()))
             }
-            _ => continue,
         };
+        if i == 0 {
+            entry = paging::watch(entry, snap, timeline, first);
+        }
         list = list.child(entry);
     }
-    list
+    (list, first)
 }
 
 fn message(s: &State, snap: &Snapshot, m: &Message, k: &Kit) -> El {

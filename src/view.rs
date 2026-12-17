@@ -414,16 +414,12 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
     let mut area = col().grow(1.0).min_h(0.0).min_w(0.0).items_center();
     let room = snap.conversation.clone();
     let timeline = format!("timeline-{}", room.as_str());
-    let feed = crate::transcript::transcript(s, snap, k)
-        .w_full()
-        .max_w(MAX_WIDTH)
-        .gap(14.0)
-        .px(INSET)
-        .py(18.0);
+    let (feed, first) = crate::transcript::transcript(s, snap, k, &timeline);
+    let feed = feed.w_full().max_w(MAX_WIDTH).gap(14.0).px(INSET).py(18.0);
     // Mounting the split pane changes the timeline's path. Restore where the reader
     // was, while leaving a conversation already pinned to the bottom there.
     let offset = s.timeline_offset.clone();
-    let restore = (!s.timeline_at_bottom).then(|| (timeline.clone(), offset.get()));
+    let restore = s.timeline_start.map(|_| (timeline.clone(), offset.get()));
     area = area.child(
         col()
             .key(&timeline)
@@ -432,6 +428,7 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
             .min_h(0.0)
             .grow(1.0)
             .scroll(ScrollSpec { stick_bottom: true })
+            .scroll_anchor()
             .on_scroll_offset(move |position| offset.set(position.offset[1]))
             .on_mount(move |_: &mut State, tx| {
                 if let Some((key, y)) = &restore {
@@ -447,11 +444,15 @@ fn conversation(s: &State, snap: &Snapshot, k: &Kit, width: f32) -> El {
                 {
                     return false;
                 }
-                std::mem::replace(&mut s.timeline_at_bottom, at) != at
+                if s.timeline_start.is_none() == at {
+                    return false;
+                }
+                s.timeline_start = (!at).then_some(first);
+                true
             })
             .child(feed),
     );
-    if !s.timeline_at_bottom {
+    if s.timeline_start.is_some() {
         area = area.child(
             Button::new(s.labels.status.back_to_bottom)
                 .variant(ButtonVariant::Outline)

@@ -63,8 +63,9 @@ pub(crate) struct State {
     pub labels: crate::InterfaceLabels,
     pub details: Option<bool>,
     pub rail: crate::navigation::Rail,
-    pub visible_items: usize,
-    pub timeline_at_bottom: bool,
+    /// First displayed block while reading history. None follows the live tail.
+    pub timeline_start: Option<usize>,
+    pub timeline_read: Option<crate::transcript::paging::Read>,
     pub timeline_offset: std::rc::Rc<Cell<f32>>,
     submitted: Option<(RequestId, String)>,
     permission: Option<PermissionId>,
@@ -118,8 +119,8 @@ impl Default for State {
             labels: Default::default(),
             details: None,
             rail: Default::default(),
-            visible_items: 64,
-            timeline_at_bottom: true,
+            timeline_start: None,
+            timeline_read: None,
             timeline_offset: Default::default(),
             submitted: None,
             permission: None,
@@ -143,6 +144,12 @@ impl State {
             session: Session::new(Limits::default()).with_observer(observer),
             ..Self::default()
         }
+    }
+
+    pub(crate) fn timeline_reader(
+        &self,
+    ) -> Option<std::sync::Arc<dyn roomkit_tui::TimelineReader>> {
+        self.client.as_ref().and_then(Client::timeline_reader)
     }
 
     pub(crate) fn load_images(&mut self, cache: std::sync::Arc<rune::ImageCache>) {
@@ -191,6 +198,7 @@ impl State {
         }
         changed |= self.files.as_mut().is_some_and(|files| files.poll(tx));
         changed |= self.previews.as_ref().is_some_and(|p| p.changed());
+        changed |= crate::transcript::paging::poll(self, tx);
         changed |= crate::image_picker::poll(self);
         changed |= crate::photo::poll(self);
         changed |= crate::removal::poll(self);
@@ -267,9 +275,14 @@ impl State {
             && snap.validate().is_ok()
         {
             // A fresh attachment supersedes all outstanding connection-local requests.
+            let position = crate::transcript::paging::position(self);
+            self.timeline_read = None;
             self.submitted = None;
             if let Some(history) = &mut self.history {
                 if let Some(tabs) = &mut history.tabs {
+                    if let Some(current) = self.session.snapshot() {
+                        tabs.remember(&current.conversation, position);
+                    }
                     tabs.confirm(&snap.conversation);
                 }
                 history.switching = None;
@@ -330,22 +343,10 @@ impl State {
         }
         let position = self
             .history
-            .as_mut()
-            .and_then(|h| h.tabs.as_mut())
-            .and_then(|tabs| {
-                if let Some(id) = &previous {
-                    tabs.remember(
-                        id,
-                        self.visible_items,
-                        (!self.timeline_at_bottom).then(|| self.timeline_offset.get()),
-                    );
-                }
-                tabs.position(&room)
-            });
-        let (visible, offset) = position.unwrap_or((64, None));
-        self.visible_items = visible;
-        self.timeline_at_bottom = offset.is_none();
-        self.timeline_offset = std::rc::Rc::new(Cell::new(offset.unwrap_or_default()));
+            .as_ref()
+            .and_then(|h| h.tabs.as_ref())
+            .and_then(|tabs| tabs.position(&room));
+        crate::transcript::paging::restore(self, position);
         if let Some(previous) = previous
             && !self.edit.text.is_empty()
         {

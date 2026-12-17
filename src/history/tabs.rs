@@ -10,7 +10,7 @@ use rune_kit::{
 
 struct OpenTab {
     room: ConversationId,
-    position: Option<(usize, Option<f32>)>,
+    position: Option<(usize, f32)>,
 }
 
 #[derive(Default)]
@@ -52,13 +52,13 @@ impl Tabs {
         self.closing = None;
     }
 
-    pub(crate) fn remember(&mut self, room: &ConversationId, visible: usize, offset: Option<f32>) {
+    pub(crate) fn remember(&mut self, room: &ConversationId, position: Option<(usize, f32)>) {
         if let Some(tab) = self.open.iter_mut().find(|t| t.room == *room) {
-            tab.position = Some((visible, offset));
+            tab.position = position;
         }
     }
 
-    pub(crate) fn position(&self, room: &ConversationId) -> Option<(usize, Option<f32>)> {
+    pub(crate) fn position(&self, room: &ConversationId) -> Option<(usize, f32)> {
         self.open.iter().find(|t| t.room == *room)?.position
     }
 }

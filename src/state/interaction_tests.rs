@@ -7,6 +7,7 @@ mod photo;
 mod providers;
 mod settings;
 mod tabs;
+mod transcript;
 
 use super::State;
 use roomkit_tui::protocol::{
@@ -1225,8 +1226,14 @@ fn a_long_streaming_reply_updates_its_copy_button_and_settles_its_markdown() {
                 .h_full()
                 .scroll(rune::ScrollSpec { stick_bottom: true })
                 .child(
-                    crate::transcript::transcript(s, s.session.snapshot().unwrap(), &s.kit)
-                        .w_full(),
+                    crate::transcript::transcript(
+                        s,
+                        s.session.snapshot().unwrap(),
+                        &s.kit,
+                        "timeline-room",
+                    )
+                    .0
+                    .w_full(),
                 )
         },
         (700., 2200.),

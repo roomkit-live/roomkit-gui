@@ -130,7 +130,7 @@ pub struct StatusLabels {
     pub dismiss: &'static str,
     /// While the first view of a conversation loads.
     pub opening: &'static str,
-    /// Show older messages of a long conversation.
+    /// Retained for hosts that construct the full label set. History now loads on scroll.
     pub earlier: &'static str,
     /// Scroll to the newest message.
     pub back_to_bottom: &'static str,
