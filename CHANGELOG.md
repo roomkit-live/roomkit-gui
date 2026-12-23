@@ -21,7 +21,9 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 - Long Markdown replies and tables render the visible portion plus nearby blocks as they stream. Scrolling up pauses automatic following.
 
-- Rune `34b6bde` uses native Metal on macOS and Vulkan on Linux. Remove the [six Rune workspace patches](docs/rune.md#updating-an-embedding-application). **Settings → Font licenses** shows the notices for Inter and IBM Plex Mono. Custom navigation can use `roomkit_gui::FONT_LICENSES`.
+- Rune `6e57ad7` formats streamed replies and scrolls long conversations with less work per frame. Wrapped code lines keep their indentation, and selected text can be dragged into another field or application.
+
+- Rune uses native Metal on macOS and Vulkan on Linux. Remove the [six Rune workspace patches](docs/rune.md#updating-an-embedding-application). **Settings → Font licenses** shows the notices for Inter and IBM Plex Mono. Custom navigation can use `roomkit_gui::FONT_LICENSES`.
 
 - Linux hosts can enable the `x11` feature on `roomkit-gui` to support X11 alongside Wayland without declaring Rune directly.
 

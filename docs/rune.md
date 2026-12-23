@@ -1,12 +1,15 @@
 # Rune integration
 
 RoomKit GUI pins Rune and Rune Kit together in [Cargo.toml](../Cargo.toml).
-The [upgrade from 5accbbc to 34b6bde](https://github.com/anomalyco/rune/compare/5accbbc233d8106f3ce9565ea34665e083d5409e...34b6bde9f484065b21a17a328407e989bd1b86b3)
-tracks Rune’s default branch, `dev`.
+The [upgrade from 34b6bde to 6e57ad7](https://github.com/anomalyco/rune/compare/34b6bde9f484065b21a17a328407e989bd1b86b3...6e57ad774e94b3409cd24ba138678b43e7e9ff5a)
+tracks Rune’s default branch, `dev`. It needs no change in RoomKit GUI or
+in a host that already uses 34b6bde.
 
 - The macOS window uses [AppKit](https://github.com/anomalyco/rune/pull/7638)
   and native Metal. Rune fixes [stalls during live resize](https://github.com/anomalyco/rune/pull/7927)
   and [idle text repaint loops](https://github.com/anomalyco/rune/pull/9444).
+  A window also recovers after [minimizing and restoring](https://github.com/anomalyco/rune/pull/9890)
+  and receives [Ctrl+Tab](https://github.com/anomalyco/rune/pull/11157).
 - Linux uses [native Wayland and optional X11](https://github.com/anomalyco/rune/pull/7649)
   with Vulkan. The old GLES fallback is gone. Keep `cpu-boot` enabled
   for startup frames and pixel tests.
@@ -19,7 +22,9 @@ The transcript opts into `Markdown::windowed(true)`. For more than 32 top-level
 blocks or more than 32 table body rows, Rune lays out the visible range and a
 buffer on each side. Rune also [chunks long lists](https://github.com/anomalyco/rune/pull/9274)
 during streaming and [recomputes the visible rows](https://github.com/anomalyco/rune/pull/8665)
-when a sibling changes the viewport. The timeline follows streaming replies
+when a sibling changes the viewport. Wrapped code lines
+[keep their indentation](https://github.com/anomalyco/rune/pull/10986), and a table can
+[follow a paragraph without a blank line](https://github.com/anomalyco/rune/pull/9666). The timeline follows streaming replies
 while pinned to the bottom. Scroll up to read earlier rows and use **Back to bottom** to resume.
 The host still controls voice calls. Rune's optional speech synthesis stays off.
 

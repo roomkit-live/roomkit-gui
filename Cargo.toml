@@ -24,12 +24,12 @@ tempfile = "3"
 roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "713e2ede8fe86692d56da836ab2d067a9c351552" }
 # Enable editing, selection and retained rendering explicitly. Rune Kit
 # supplies the full runtime and virtual lists for the transcript.
-rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "34b6bde9f484065b21a17a328407e989bd1b86b3", default-features = false, features = [
+rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", default-features = false, features = [
     "accessibility", "cpu-boot", "dbus", "embedded-fonts", "hunspell", "icc",
     "jpeg", "layer-effects", "metal-backend", "metal-wgsl-compiler", "native-file-dialog",
     "partial-damage", "png", "retained-paint", "svg", "text-edit", "wayland-csd-title",
 ] }
-rune-kit = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "34b6bde9f484065b21a17a328407e989bd1b86b3", features = ["markdown"] }
+rune-kit = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", features = ["markdown"] }
 
 [target.'cfg(any(target_vendor = "apple", target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { version = "1", features = ["fs"] }
