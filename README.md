@@ -131,7 +131,7 @@ revisions so that your host and the window use the same Rust types.
 ```toml
 [dependencies]
 roomkit-gui = { git = "https://github.com/roomkit-live/roomkit-gui", rev = "9fa79d9bd861b5057c363fc38c86d9ebd79467a0" }
-roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "713e2ede8fe86692d56da836ab2d067a9c351552" }
+roomkit-tui = { git = "https://github.com/roomkit-live/roomkit-tui", rev = "f6af4c777701d2b61acdd120af9f136cfd019bcf" }
 ```
 
 The revisions above need no workspace patches. If you have an older setup,
