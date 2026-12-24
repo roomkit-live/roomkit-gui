@@ -21,7 +21,7 @@ base64 = "0.23"
 cap-std = "4"
 jiff = "0.2"
 tempfile = "3"
-roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "5b09faa90c0d33a2f9605d52243967d3445c7109" }
+roomkit-tui = { version = "0.3.1", git = "https://github.com/roomkit-live/roomkit-tui", rev = "7ec76f902ffa76975f45716644503c61db54f316" }
 # Enable editing, selection and retained rendering explicitly. Rune Kit
 # supplies the full runtime and virtual lists for the transcript.
 rune = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev = "6e57ad774e94b3409cd24ba138678b43e7e9ff5a", default-features = false, features = [
