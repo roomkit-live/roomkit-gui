@@ -339,7 +339,11 @@ fn list_folder(root: &Dir, parent: &str) -> io::Result<Vec<Node>> {
             Some(entry.ino())
         };
         #[cfg(windows)]
-        let identity = entry.metadata().ok().as_ref().map(actions::identity);
+        let identity = {
+            use cap_fs_ext::DirEntryExt;
+            // A listing alone does not tell it: this opens the file.
+            entry.full_metadata().ok().as_ref().map(actions::identity)
+        };
         #[cfg(not(any(unix, windows)))]
         let identity = None;
         entries.push(Node {

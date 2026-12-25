@@ -24,10 +24,12 @@ fn identity(metadata: &cap_std::fs::Metadata) -> u64 {
     metadata.ino()
 }
 
+/// Not the creation time: Windows gives a new file the one of the file that
+/// had its name a few seconds before.
 #[cfg(windows)]
 pub(super) fn identity(metadata: &cap_std::fs::Metadata) -> u64 {
-    use cap_std::fs::MetadataExt;
-    metadata.creation_time()
+    use cap_fs_ext::MetadataExt;
+    metadata.ino()
 }
 
 pub(super) struct Prompt {

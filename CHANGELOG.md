@@ -5,6 +5,8 @@ RoomKit GUI is currently consumed through pinned Git commits.
 
 ## Unreleased
 
+- On Windows, the file explorer refuses to delete or rename a file that another program replaced since it was listed, as it does on macOS and Linux.
+
 - Scroll up to read older messages. The window keeps the current entry in place and counts whole tool groups and spoken turns when paging. Hosts can provide a timeline reader for history preceding the initial snapshot.
 
 - The mode chooser marks the current choice and uses the same icons as the toolbar. It keeps **Close** visible while the options scroll.

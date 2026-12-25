@@ -34,6 +34,10 @@ rune-kit = { version = "0.0.1", git = "https://github.com/anomalyco/rune", rev =
 [target.'cfg(any(target_vendor = "apple", target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { version = "1", features = ["fs"] }
 
+[target.'cfg(windows)'.dependencies]
+# A file's identity, which cap-std tells for Unix only.
+cap-fs-ext = "4"
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
